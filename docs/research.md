@@ -21,7 +21,9 @@
 | danosb/onenote-mcp | Node | ローカル | デバイスコード、Azure 登録不要 | 一覧・取得・検索 | ページ新規作成のみ |
 | singhAmandeep007/onenote-mcp | TypeScript | ローカル（stdio） | デバイスコード、Microsoft のファーストパーティ client ID、refresh token 対応 | 一覧・本文（テキスト化）・検索 | ページ新規作成（HTML） |
 | purpleslurple/onenote-mcp-server | Python (FastMCP) | ローカル | デバイスコード、個人アカウント可（Azure 登録あり） | 一覧・本文 | 権限は Notes.ReadWrite だが書き込みツールは不明 |
-| ZubeidHendricks/azure-onenote-mcp-server | - | ローカル | - | - | - |（上 2 つの元になった実装。未確認） |
+| ZubeidHendricks/azure-onenote-mcp-server | - | ローカル | - | - | - |
+
+ZubeidHendricks 版は上 2 つの元になった実装（中身は未確認）。
 
 TypeScript 版の記事で挙がっていた注意点：
 
