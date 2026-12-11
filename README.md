@@ -11,5 +11,7 @@ OneNote を claude.ai（スマホ含む）から読み書きできるように�
 
 ## ドキュメント
 
-- [docs/research.md](docs/research.md)：現状、既存 OSS の調査、足りない点
+- [docs/research.md](docs/research.md)：現状、最初の OSS 調査（一部は oss-survey.md で更新）
+- [docs/oss-survey.md](docs/oss-survey.md)：類似 OSS・サービスと Graph API の制約の最新調査
+- [docs/options.md](docs/options.md)：観点ごとの選択肢、セキュリティ、推奨候補
 - [docs/open-questions.md](docs/open-questions.md)：決めることの一覧
