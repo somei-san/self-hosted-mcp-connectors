@@ -1,0 +1,98 @@
+# 実環境に触らずに組み立てを確かめるテスト（モックのプロバイダーで apply まで模擬する）
+#   cd infra && terraform init -backend=false && terraform test
+
+mock_provider "cloudflare" {}
+mock_provider "random" {}
+mock_provider "time" {
+  mock_resource "time_rotating" {
+    defaults = {
+      rotation_rfc3339 = "2027-12-12T00:00:00Z"
+    }
+  }
+}
+
+mock_provider "azuread" {
+  mock_resource "azuread_application" {
+    defaults = {
+      id = "/applications/11111111-1111-1111-1111-111111111111"
+    }
+  }
+  mock_data "azuread_application_published_app_ids" {
+    defaults = {
+      result = { MicrosoftGraph = "00000003-0000-0000-c000-000000000000" }
+    }
+  }
+  mock_data "azuread_service_principal" {
+    defaults = {
+      oauth2_permission_scope_ids = {
+        "openid"          = "37f7f235-527c-4136-accd-4a02d197296e"
+        "profile"         = "14dad69e-099b-42c9-810b-d002981feec1"
+        "offline_access"  = "7427e0e9-2fba-42fe-b0c0-848c9e6a8182"
+        "User.Read"       = "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
+        "Notes.ReadWrite" = "615e26af-c38a-4150-ae3e-c3b0d4cb1d6a"
+      }
+    }
+  }
+}
+
+variables {
+  cloudflare_account_id = "0123456789abcdef0123456789abcdef"
+  azure_tenant_id       = "00000000-0000-0000-0000-000000000000"
+  onenote = {
+    hostname = "onenote-mcp.example.workers.dev"
+  }
+}
+
+run "onenote_defaults" {
+  command = apply
+
+  assert {
+    condition     = module.onenote_storage.kv_namespace_id != null
+    error_message = "KV が作られない"
+  }
+
+  assert {
+    condition = toset(module.onenote_ms_app.redirect_uris_for_test) == toset([
+      "https://onenote-mcp.example.workers.dev/callback",
+      "http://localhost:8788/callback",
+    ])
+    error_message = "リダイレクト URI が想定と違う"
+  }
+
+  assert {
+    condition     = output.onenote.mcp_resource == "https://onenote-mcp.example.workers.dev/mcp"
+    error_message = "MCP_RESOURCE が想定と違う"
+  }
+
+  assert {
+    condition     = output.onenote.ms_tenant == "consumers"
+    error_message = "個人用のみなら MS_TENANT は consumers"
+  }
+
+  assert {
+    condition     = length(module.onenote_ms_app.graph_scope_ids_for_test) == 5
+    error_message = "Graph の権限が5つ付かない"
+  }
+}
+
+run "organization_accounts_without_localhost" {
+  command = apply
+
+  variables {
+    onenote = {
+      hostname         = "mcp.example.com"
+      sign_in_audience = "AzureADandPersonalMicrosoftAccount"
+      allow_localhost  = false
+    }
+  }
+
+  assert {
+    condition     = output.onenote.ms_tenant == "common"
+    error_message = "組織も許すなら MS_TENANT は common"
+  }
+
+  assert {
+    condition     = toset(module.onenote_ms_app.redirect_uris_for_test) == toset(["https://mcp.example.com/callback"])
+    error_message = "localhost を外せていない"
+  }
+}

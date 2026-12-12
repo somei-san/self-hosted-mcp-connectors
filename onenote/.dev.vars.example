@@ -2,3 +2,5 @@
 MS_CLIENT_ID=
 MS_CLIENT_SECRET=
 COOKIE_ENCRYPTION_KEY=
+# wrangler.jsonc の MCP_RESOURCE は本番URLになっているので、ローカルではここで上書きする
+MCP_RESOURCE=http://localhost:8788/mcp

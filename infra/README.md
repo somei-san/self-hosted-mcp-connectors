@@ -1,0 +1,99 @@
+# infra（Terraform）
+
+コネクタを動かすためのクラウド側の設定を、Terraform でまとめて作ります。
+コードのデプロイ（`wrangler deploy`）は今まで通り wrangler に任せ、Terraform は「器」だけを受け持ちます。
+
+| Terraform が作るもの | 置き場 |
+| --- | --- |
+| OAuth 状態用の KV（`OAUTH_KV`） | Cloudflare |
+| Cookie 暗号鍵（`COOKIE_ENCRYPTION_KEY`、32バイト乱数） | state の中 |
+| アプリ登録（個人用アカウント対応、リダイレクト URI、Graph の委任権限） | Microsoft Entra |
+| クライアントシークレット（365日でローテーション、期限はその30日後） | Microsoft Entra / state の中 |
+
+できたあとの値は `scripts/sync-onenote.sh` で `wrangler.jsonc` と Worker のシークレットへ流し込みます。
+
+```
+infra/
+  versions.tf / providers.tf / variables.tf / main.tf / outputs.tf
+  modules/
+    worker-storage/        KV と Cookie 鍵（workers-oauth-provider を使う Worker に共通。Discord でも使う）
+    microsoft-oauth-app/   Entra のアプリ登録とシークレット（OneNote 用）
+  scripts/sync-onenote.sh  Terraform の出力 → wrangler.jsonc とシークレット
+  tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
+```
+
+## 前提
+
+- Terraform 1.6 以上（`brew install terraform` など）
+- Node.js（wrangler を `npx` で動かす）
+- Azure CLI（`brew install azure-cli`）
+- Cloudflare の API トークン：ダッシュボードの「My Profile → API Tokens → Create Token → Custom token」で、
+  **Account / Workers KV Storage / Edit** を付けて作る
+- Azure のディレクトリ（テナント）：個人用 Microsoft アカウントでも、アプリ登録にはディレクトリが要ります。
+  無い場合は Azure の無料アカウント登録で既定ディレクトリができます。テナントIDは
+  [Entra 管理センターの概要](https://entra.microsoft.com/#view/Microsoft_AAD_IAM/TenantOverview.ReactView) に出ています。
+
+## 手順
+
+```sh
+(cd onenote && npm install && npx wrangler login)   # sync-onenote.sh が wrangler を使うため
+
+cd infra
+cp terraform.tfvars.example terraform.tfvars   # アカウントID・テナントID・ホスト名を入れる
+
+export CLOUDFLARE_API_TOKEN=...                # 上で作ったトークン
+az login --allow-no-subscriptions --tenant <テナントID>
+
+terraform init
+terraform plan        # 作られるものを確認
+terraform apply
+
+./scripts/sync-onenote.sh   # wrangler.jsonc を書き換え → デプロイ → シークレット登録
+```
+
+`sync-onenote.sh` が書き換えた `onenote/wrangler.jsonc`（KV の id、`MCP_RESOURCE`、`MS_TENANT`）はコミットしてかまいません。秘密の値は含まれません。
+`ALLOWED_USERS` だけは Terraform の外で、`wrangler.jsonc` に直接書きます。
+
+### ホスト名について
+
+`onenote.hostname` には Worker を公開するホスト名を入れます。リダイレクト URI と `MCP_RESOURCE` はここから作ります。
+
+- workers.dev を使う場合：`onenote-mcp.<サブドメイン>.workers.dev`。サブドメインは Cloudflare ダッシュボードの Workers & Pages に出ています（初めてなら、そこで決められます）。
+- 自分のドメインを使う場合：そのホスト名を入れ、`onenote/wrangler.jsonc` に
+  `"routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]` を足します。
+  ドメインの割り当ては Worker のデプロイと一緒に行う方が順番の問題が起きにくいので、Terraform ではなく wrangler 側に持たせています。
+
+## シークレットのローテーション
+
+クライアントシークレットは、作ってから365日が過ぎたあとの `terraform apply` で作り直されます（古い方は期限の30日後まで有効）。
+作り直したら、シークレットだけ入れ直します。
+
+```sh
+terraform apply
+./scripts/sync-onenote.sh --secrets-only
+```
+
+`terraform output -json onenote` の `secret_end_date` で期限を確認できます。
+
+## state の置き場
+
+既定ではこのフォルダの `terraform.tfstate`（ローカルファイル）です。個人で1台のPCから触るならこれで十分です。
+
+- state には **クライアントシークレットと Cookie 暗号鍵が平文で入ります**。`.gitignore` 済みなので、コミットせず、PCのバックアップ（Time Machine など）に任せてください。
+- 失くした場合も、`terraform import` で KV とアプリ登録を取り込み直せば戻せます（シークレットは作り直しになるだけです）。
+- 別のPCや CI からも触るようになったら、Cloudflare R2 に置けます。R2 にバケットを作り、R2 用の API トークン（S3 互換のアクセスキー）を
+  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` に入れて、`versions.tf` の `backend "s3"` のコメントを外し、`terraform init -migrate-state` を実行します。
+
+## テスト
+
+実環境に触らず、モックのプロバイダーで組み立て（リダイレクト URI、Graph の権限、`MS_TENANT` の対応など）を確かめます。認証情報は要りません。
+
+```sh
+terraform init -backend=false
+terraform test
+```
+
+## Discord を足すとき
+
+`main.tf` に `module "discord_storage"`（`modules/worker-storage`）を1つ足せば、KV と Cookie 鍵ができます。
+Discord 側のアプリ登録は公式の Terraform プロバイダーが無いため、Developer Portal で手作業になります（クライアントIDとシークレットは `wrangler secret put` で直接入れる）。

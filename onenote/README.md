@@ -44,35 +44,37 @@ src/
 
 ## セットアップ手順
 
-### 1. Cloudflare：KV を作ってデプロイ先 URL を決める
+KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.md)（Terraform）で作ります。
+
+### 1. Terraform でクラウド側を作る
+
+[infra/README.md](../infra/README.md#手順) のとおり `terraform apply` → `./scripts/sync-onenote.sh` を実行します。
+これで次がそろいます。
+
+- Cloudflare の KV（`OAUTH_KV`）。id は `wrangler.jsonc` に書き込まれます
+- Azure のアプリ登録（個人用アカウントのみ、リダイレクト URI、`Notes.ReadWrite`・`offline_access`・`User.Read`・`openid`・`profile`）
+- `MS_CLIENT_ID`・`MS_CLIENT_SECRET`・`COOKIE_ENCRYPTION_KEY` の wrangler シークレット
+- `wrangler.jsonc` の `MCP_RESOURCE` と `MS_TENANT`
+
+組織アカウントの OneNote を使う場合は、`infra/terraform.tfvars` の `onenote.sign_in_audience` を `AzureADandPersonalMicrosoftAccount` にします（`MS_TENANT` は `common` になります）。
+
+### 2. ログインを許すアカウント
+
+`wrangler.jsonc` の `ALLOWED_USERS` に、ログインを許す Microsoft アカウントのメールアドレスをカンマ区切りで入れて、デプロイし直します。空だと誰も使えません。
 
 ```sh
-cd onenote
-npm install
-npx wrangler login
-npx wrangler kv namespace create OAUTH_KV   # 出てきた id を wrangler.jsonc の <Add-KV-ID> に入れる
-npx wrangler deploy                          # 初回。URL（https://onenote-mcp.<サブドメイン>.workers.dev）が分かる
+npx wrangler deploy
 ```
 
-### 2. Azure（Microsoft Entra）：アプリを登録する
+### 3. 手作業で作る場合
 
-1. [Azure ポータルの「アプリの登録」](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) で「新規登録」。
-   - 個人用 Microsoft アカウントでもアプリ登録にはディレクトリ（テナント）が要ります。ポータルで登録ボタンが出ない場合は、Azure 無料アカウントの登録などで既定ディレクトリを作ってください。
-2. 名前は任意。「サポートされているアカウントの種類」は、OneNote が個人用アカウントにあるなら **「個人用 Microsoft アカウントのみ」**。
-3. リダイレクト URI は種類「Web」で `https://onenote-mcp.<サブドメイン>.workers.dev/callback`。
-   ローカルで試すなら `http://localhost:8788/callback` も追加。
-4. 「証明書とシークレット」→ 新しいクライアントシークレットを作り、**値** を控える。
-5. 「API のアクセス許可」→ Microsoft Graph → 委任されたアクセス許可で `Notes.ReadWrite`、`offline_access`、`User.Read`、`openid`、`profile` を追加。
-6. 「概要」の **アプリケーション（クライアント）ID** を控える。
+Terraform を使わずに作る場合の手順です。
 
-組織アカウントの OneNote を使う場合は、手順2で組織向けを選び、`wrangler.jsonc` の `MS_TENANT` を `common` かテナントIDにします。
-
-### 3. 設定とシークレット
-
-`wrangler.jsonc` の `vars` を編集します。
-
-- `MCP_RESOURCE`：`https://onenote-mcp.<サブドメイン>.workers.dev/mcp`
-- `ALLOWED_USERS`：ログインを許す Microsoft アカウントのメールアドレス（カンマ区切り）。空だと誰も使えません。
+1. KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.jsonc` の `<Add-KV-ID>` に入れ、`npx wrangler deploy` で URL を確かめる。
+2. [Azure ポータルの「アプリの登録」](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) で新規登録。
+   アカウントの種類は「個人用 Microsoft アカウントのみ」、リダイレクト URI は種類「Web」で `https://onenote-mcp.<サブドメイン>.workers.dev/callback`（ローカル用に `http://localhost:8788/callback` も）。
+3. 「証明書とシークレット」で新しいクライアントシークレットを作り、**値** を控える。「API のアクセス許可」で Microsoft Graph の委任されたアクセス許可 `Notes.ReadWrite`、`offline_access`、`User.Read`、`openid`、`profile` を追加。
+4. `wrangler.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットを入れてデプロイ。
 
 ```sh
 npx wrangler secret put MS_CLIENT_ID
@@ -89,7 +91,7 @@ claude.ai の「設定 → コネクタ → カスタムコネクタを追加」
 ## ローカル開発
 
 ```sh
-cp .dev.vars.example .dev.vars   # 値を入れる
+cp .dev.vars.example .dev.vars   # 値を入れる（MS_CLIENT_ID などは cd ../infra && terraform output で確認できる）
 npm run dev                      # http://localhost:8788
 npx @modelcontextprotocol/inspector   # URL に http://localhost:8788/mcp
 ```

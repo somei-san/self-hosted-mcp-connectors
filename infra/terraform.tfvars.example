@@ -1,0 +1,9 @@
+# cp terraform.tfvars.example terraform.tfvars して値を入れる（terraform.tfvars はコミットしない）
+cloudflare_account_id = "0123456789abcdef0123456789abcdef"
+azure_tenant_id       = "00000000-0000-0000-0000-000000000000"
+
+onenote = {
+  hostname = "onenote-mcp.<サブドメイン>.workers.dev"
+  # sign_in_audience = "PersonalMicrosoftAccount"
+  # allow_localhost  = true
+}

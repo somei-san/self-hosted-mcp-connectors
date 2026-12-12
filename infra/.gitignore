@@ -1,0 +1,7 @@
+# state にはクライアントシークレットと Cookie 暗号鍵が平文で入るのでコミットしない
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfvars
+*.auto.tfvars
+crash.log
