@@ -12,10 +12,14 @@ variable "onenote" {
   description = "OneNote コネクタの設定"
   type = object({
     # Worker の公開ホスト名。workers.dev なら "onenote-mcp.<サブドメイン>.workers.dev"、
-    # カスタムドメインならそのホスト名（wrangler.jsonc の routes にも同じものを書く）
+    # カスタムドメインならそのホスト名（sync-onenote.sh が wrangler.local.jsonc の routes に入れる）
     hostname = string
+    # ログインを許す Microsoft アカウントのメールアドレス。Worker の secret ALLOWED_USERS に入る
+    allowed_users = list(string)
+    # 書き込みを許す OneNote セクションの id（list_sections で分かる）。空なら読み取り専用
+    writable_section_ids = optional(list(string), [])
     # "PersonalMicrosoftAccount"（個人用のみ）か "AzureADandPersonalMicrosoftAccount"（組織も可）など。
-    # wrangler.jsonc の MS_TENANT と揃える（個人用のみ = consumers、組織も = common）
+    # MS_TENANT はここから決まる（個人用のみ = consumers、組織も = common）
     sign_in_audience = optional(string, "PersonalMicrosoftAccount")
     # ローカル開発（wrangler dev）用のリダイレクト URI も登録するか
     allow_localhost = optional(bool, true)

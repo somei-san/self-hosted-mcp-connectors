@@ -1,6 +1,11 @@
 /**
- * Wrangler 設定
+ * Wrangler 設定（コミットするひな形）
  * https://developers.cloudflare.com/workers/wrangler/configuration/
+ *
+ * 自分の環境の値（KV の id、公開URL、カスタムドメイン）はこのファイルに書かず、
+ * コミットしない wrangler.local.jsonc に入れる（infra/scripts/sync-onenote.sh が作る）。
+ * デプロイは `npm run deploy`（= wrangler deploy -c wrangler.local.jsonc）。
+ * ローカル開発（npm run dev）はこのファイルと .dev.vars を使う。
  */
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -9,17 +14,13 @@
   "compatibility_date": "2025-03-10",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    // MCPクライアントが接続するURL。デプロイ後は
-    // https://onenote-mcp.<あなたのサブドメイン>.workers.dev/mcp に書き換える
+    // MCPクライアントが接続するURL。本番の値は wrangler.local.jsonc に入る
     "MCP_RESOURCE": "http://localhost:8788/mcp",
     // Microsoftのテナント。個人用アカウントのみなら "consumers"、
     // 組織アカウントも許すなら "common"、特定の組織だけならテナントID
     "MS_TENANT": "consumers",
-    // ログインを許すMicrosoftアカウント（メールアドレス）をカンマ区切りで。
-    // 空のままだと誰もログインできない（拒否時の画面に実際のアドレスが出る）
-    "ALLOWED_USERS": "",
     // 書き込みを許すセクションのid（list_sections で分かる）をカンマ区切りで。
-    // 空のままだと書き込みツールは出てこない（読み取りだけ）
+    // 空のままだと書き込みツールは出てこない（読み取りだけ）。本番の値は wrangler.local.jsonc に入る
     "WRITABLE_SECTION_IDS": ""
   },
   /**
@@ -27,6 +28,8 @@
    *   MS_CLIENT_ID          Azureアプリ登録のアプリケーション(クライアント)ID
    *   MS_CLIENT_SECRET      同アプリのクライアントシークレット
    *   COOKIE_ENCRYPTION_KEY openssl rand -hex 32 などで作った乱数
+   *   ALLOWED_USERS         ログインを許すMicrosoftアカウント（メールアドレス）をカンマ区切りで。
+   *                         空だと誰もログインできない。個人のアドレスなので vars ではなく secret に置く
    */
   "kv_namespaces": [
     {
@@ -41,6 +44,6 @@
     "port": 8788
   },
   "secrets": {
-    "required": ["MS_CLIENT_ID", "MS_CLIENT_SECRET", "COOKIE_ENCRYPTION_KEY"]
+    "required": ["MS_CLIENT_ID", "MS_CLIENT_SECRET", "COOKIE_ENCRYPTION_KEY", "ALLOWED_USERS"]
   }
 }

@@ -10,7 +10,7 @@
 | アプリ登録（個人用アカウント対応、リダイレクト URI、Graph の委任権限） | Microsoft Entra |
 | クライアントシークレット（365日でローテーション、期限はその30日後） | Microsoft Entra / state の中 |
 
-できたあとの値は `scripts/sync-onenote.sh` で `wrangler.jsonc` と Worker のシークレットへ流し込みます。
+できたあとの値は `scripts/sync-onenote.sh` で、コミットしない `onenote/wrangler.local.jsonc` と Worker のシークレットへ流し込みます。
 
 ```
 infra/
@@ -18,7 +18,7 @@ infra/
   modules/
     worker-storage/        KV と Cookie 鍵（workers-oauth-provider を使う Worker に共通。Discord でも使う）
     microsoft-oauth-app/   Entra のアプリ登録とシークレット（OneNote 用）
-  scripts/sync-onenote.sh  Terraform の出力 → wrangler.jsonc とシークレット
+  scripts/sync-onenote.sh  Terraform の出力 → wrangler.local.jsonc とシークレット
   tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
 ```
 
@@ -39,7 +39,7 @@ infra/
 (cd onenote && npm install && npx wrangler login)   # sync-onenote.sh が wrangler を使うため
 
 cd infra
-cp terraform.tfvars.example terraform.tfvars   # アカウントID・テナントID・ホスト名を入れる
+cp terraform.tfvars.example terraform.tfvars   # アカウントID・テナントID・ホスト名・許可するメールアドレスを入れる
 
 export CLOUDFLARE_API_TOKEN=...                # 上で作ったトークン
 az login --allow-no-subscriptions --tenant <テナントID>
@@ -48,19 +48,30 @@ terraform init
 terraform plan        # 作られるものを確認
 terraform apply
 
-./scripts/sync-onenote.sh   # wrangler.jsonc を書き換え → デプロイ → シークレット登録
+./scripts/sync-onenote.sh   # wrangler.local.jsonc を作る → デプロイ → シークレット登録
 ```
 
-`sync-onenote.sh` が書き換えた `onenote/wrangler.jsonc`（KV の id、`MCP_RESOURCE`、`MS_TENANT`）はコミットしてかまいません。秘密の値は含まれません。
-`ALLOWED_USERS` だけは Terraform の外で、`wrangler.jsonc` に直接書きます。
+### 自分の環境の値をコミットしない
+
+このリポジトリは公開できるように、個人の環境の値をコミット対象に入れない作りにしています。
+
+| 値 | 置き場 |
+| --- | --- |
+| アカウントID・テナントID・ホスト名・許可するメールアドレス・書き込み先セクション | `infra/terraform.tfvars`（`.gitignore` 済み） |
+| KV の id・`MCP_RESOURCE`・`MS_TENANT`・`WRITABLE_SECTION_IDS`・カスタムドメイン | `onenote/wrangler.local.jsonc`（`sync-onenote.sh` が作る。`.gitignore` 済み） |
+| `ALLOWED_USERS`（許可するメールアドレス） | Worker のシークレット |
+| クライアントシークレット・Cookie 暗号鍵 | Worker のシークレットと state（`.gitignore` 済み） |
+
+コミットする `onenote/wrangler.jsonc` はひな形のままにしておきます。
+許可するアカウントを変えたときは、`terraform.tfvars` を直して `terraform apply` → `./scripts/sync-onenote.sh --secrets-only` です。
 
 ### ホスト名について
 
 `onenote.hostname` には Worker を公開するホスト名を入れます。リダイレクト URI と `MCP_RESOURCE` はここから作ります。
 
 - workers.dev を使う場合：`onenote-mcp.<サブドメイン>.workers.dev`。サブドメインは Cloudflare ダッシュボードの Workers & Pages に出ています（初めてなら、そこで決められます）。
-- 自分のドメインを使う場合：そのホスト名を入れ、`onenote/wrangler.jsonc` に
-  `"routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]` を足します。
+- 自分のドメインを使う場合：そのホスト名（例：`mcp.example.com`）を入れます。`sync-onenote.sh` が
+  `wrangler.local.jsonc` に `"routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]` を足します。
   ドメインの割り当ては Worker のデプロイと一緒に行う方が順番の問題が起きにくいので、Terraform ではなく wrangler 側に持たせています。
 
 ## シークレットのローテーション

@@ -27,7 +27,7 @@ mock_provider "azuread" {
       oauth2_permission_scope_ids = {
         "openid"          = "37f7f235-527c-4136-accd-4a02d197296e"
         "profile"         = "14dad69e-099b-42c9-810b-d002981feec1"
-        "offline_access"  = "7427e0e9-2fba-42fe-b0c0-848c9e6a8182"
+        "offline_access"  = "7427e0e9-2fba-42fe-b0c0-848c9e6a8182" # gitleaks:allow（Graph の公開された権限ID）
         "User.Read"       = "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
         "Notes.ReadWrite" = "615e26af-c38a-4150-ae3e-c3b0d4cb1d6a"
       }
@@ -39,12 +39,28 @@ variables {
   cloudflare_account_id = "0123456789abcdef0123456789abcdef"
   azure_tenant_id       = "00000000-0000-0000-0000-000000000000"
   onenote = {
-    hostname = "onenote-mcp.example.workers.dev"
+    hostname      = "onenote-mcp.example.workers.dev"
+    allowed_users = ["Alice@example.com", "bob@example.com"]
   }
 }
 
 run "onenote_defaults" {
   command = apply
+
+  assert {
+    condition     = output.onenote.allowed_users == "Alice@example.com,bob@example.com"
+    error_message = "ALLOWED_USERS がカンマ区切りにならない"
+  }
+
+  assert {
+    condition     = output.onenote.writable_sections == ""
+    error_message = "既定は読み取り専用（書き込み先なし）"
+  }
+
+  assert {
+    condition     = output.onenote.custom_domain == null
+    error_message = "workers.dev なのにカスタムドメイン扱いになっている"
+  }
 
   assert {
     condition     = module.onenote_storage.kv_namespace_id != null
@@ -81,6 +97,7 @@ run "organization_accounts_without_localhost" {
   variables {
     onenote = {
       hostname         = "mcp.example.com"
+      allowed_users    = ["alice@example.com"]
       sign_in_audience = "AzureADandPersonalMicrosoftAccount"
       allow_localhost  = false
     }
@@ -94,5 +111,10 @@ run "organization_accounts_without_localhost" {
   assert {
     condition     = toset(module.onenote_ms_app.redirect_uris_for_test) == toset(["https://mcp.example.com/callback"])
     error_message = "localhost を外せていない"
+  }
+
+  assert {
+    condition     = output.onenote.custom_domain == "mcp.example.com"
+    error_message = "自分のドメインがカスタムドメインとして渡らない"
   }
 }

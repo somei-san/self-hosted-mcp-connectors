@@ -131,7 +131,7 @@ export function createAuthHandler(provider: UpstreamProvider) {
 			if (!provider.isAllowed(user, c.env)) {
 				return c.html(
 					`<p>このアカウント（${sanitizeText(user.login)}）はこのサーバーの利用を許可されていません。</p>` +
-						"<p>使う場合は wrangler.jsonc の ALLOWED_USERS にこのアドレスを足して再デプロイしてください。</p>",
+						"<p>使う場合は Worker のシークレット ALLOWED_USERS にこのアドレスを足してください。</p>",
 					403,
 				);
 			}
