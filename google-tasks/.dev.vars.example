@@ -1,0 +1,8 @@
+# ローカル開発用（wrangler dev）。.dev.vars にコピーして値を入れる。コミットしないこと。
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+COOKIE_ENCRYPTION_KEY=
+# ログインを許す Google アカウントのメールアドレス（カンマ区切り）
+ALLOWED_USERS=
+# wrangler.jsonc の既定値と同じ。必要なら変える
+MCP_RESOURCE=http://localhost:8789/mcp

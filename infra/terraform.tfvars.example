@@ -9,3 +9,11 @@ onenote = {
   # sign_in_audience = "PersonalMicrosoftAccount"
   # allow_localhost  = true
 }
+
+# Google ToDo を使うときだけ（OAuth クライアントは手で作る。google-tasks/README.md）
+# google_tasks = {
+#   hostname         = "google-tasks-mcp.<サブドメイン>.workers.dev"
+#   allowed_users    = ["you@gmail.com"]
+#   google_client_id = "1234567890-xxxx.apps.googleusercontent.com"
+#   # allowed_tasklist_ids = ["MDEx..."]                  # 使うリストを絞る（list_tasklists で分かる）
+# }

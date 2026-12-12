@@ -4,7 +4,8 @@
 	"description": "Claude から自分のサービスを読み書きするためのリモート MCP コネクタ集",
 	"workspaces": [
 		"packages/*",
-		"onenote"
+		"onenote",
+		"google-tasks"
 	],
 	"scripts": {
 		"type-check": "npm run type-check --workspaces --if-present",

@@ -1,6 +1,6 @@
 # コネクタごとに「Worker の置き場（KV と Cookie 鍵）」と「上流サービスの OAuth アプリ」を組み合わせる。
-# Discord を足すときは module "discord_storage" を1つ増やし、Discord 側のアプリは別途用意する
-# （Discord の Developer Portal には公式の Terraform プロバイダーが無いため）。
+# 上流のアプリを Terraform で作れないサービス（Google の OAuth クライアント、Discord のアプリ）は
+# 手で作り、id だけを tfvars に入れる。OneNote 以外のコネクタは、tfvars に書いたときだけ作る。
 
 # ---- OneNote ----
 
@@ -22,4 +22,17 @@ module "onenote_ms_app" {
   )
   # onenote/src/microsoft.ts の scope と揃える
   graph_delegated_scopes = ["openid", "profile", "offline_access", "User.Read", "Notes.ReadWrite"]
+}
+
+# ---- Google ToDo（Google Tasks） ----
+# Google の OAuth クライアント（ウェブ アプリケーション）は API で作れないので手で作る
+# （手順は google-tasks/README.md）。クライアントシークレットは state に入れず、
+# sync-google-tasks.sh が wrangler secret put で直接聞く。
+
+module "google_tasks_storage" {
+  source = "./modules/worker-storage"
+  count  = var.google_tasks == null ? 0 : 1
+
+  account_id  = var.cloudflare_account_id
+  worker_name = "google-tasks-mcp"
 }

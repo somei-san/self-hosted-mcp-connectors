@@ -118,3 +118,50 @@ run "organization_accounts_without_localhost" {
     error_message = "自分のドメインがカスタムドメインとして渡らない"
   }
 }
+
+run "google_tasks_is_optional" {
+  command = apply
+
+  assert {
+    condition     = output.google_tasks == null && length(module.google_tasks_storage) == 0
+    error_message = "google_tasks を書かなければ何も作らない"
+  }
+}
+
+run "google_tasks" {
+  command = apply
+
+  variables {
+    google_tasks = {
+      hostname             = "google-tasks-mcp.example.workers.dev"
+      allowed_users        = ["me@gmail.com"]
+      google_client_id     = "123-abc.apps.googleusercontent.com"
+      allowed_tasklist_ids = ["L1", "L2"]
+    }
+  }
+
+  assert {
+    condition     = output.google_tasks.mcp_resource == "https://google-tasks-mcp.example.workers.dev/mcp"
+    error_message = "MCP_RESOURCE が想定と違う"
+  }
+
+  assert {
+    condition     = output.google_tasks.redirect_uri == "https://google-tasks-mcp.example.workers.dev/callback"
+    error_message = "Google に登録するリダイレクト URI が想定と違う"
+  }
+
+  assert {
+    condition     = output.google_tasks.allowed_tasklists == "L1,L2"
+    error_message = "ALLOWED_TASKLIST_IDS がカンマ区切りにならない"
+  }
+
+  assert {
+    condition     = output.google_tasks.custom_domain == null
+    error_message = "workers.dev なのにカスタムドメイン扱いになっている"
+  }
+
+  assert {
+    condition     = length(module.google_tasks_storage) == 1
+    error_message = "KV が作られない"
+  }
+}

@@ -8,6 +8,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 | フォルダ | 対象 | 状態 |
 | --- | --- | --- |
 | [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
+| [google-tasks/](google-tasks/README.md) | Google ToDo（Google Tasks） | 一覧・追加・更新・完了（削除なし）を実装済み。実ログインは未検証（Google の OAuth クライアント作成待ち） |
 | discord/ | Discord | 予定（未着手） |
 
 ## 共通の構成
@@ -15,7 +16,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 - TypeScript + Cloudflare Workers + [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)
 - Worker は claude.ai に対しては OAuth サーバー、各サービスに対しては OAuth クライアントとして動きます（くわしくは [onenote/README.md](onenote/README.md#しくみ)）
 - ログインできるアカウントは `ALLOWED_USERS` で許可制にします
-- KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います
+- KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います（Google の OAuth クライアントのように Terraform で作れないものは手作業で、手順は各コネクタの README）
 
 ## しくみと認証の扱い
 
