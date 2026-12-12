@@ -34,7 +34,7 @@ claude.ai ──(このWorkerが発行するOAuthトークン)──▶ Worker /
 ```
 
 - Worker は claude.ai に対しては OAuth サーバー、Microsoft に対しては OAuth クライアントです。
-- Microsoft のトークン（約1時間で切れる）は、claude.ai に渡すトークンの中に暗号化して保存しています。claude.ai に渡すトークンの寿命を Microsoft 側に合わせてあり、claude.ai が更新しに来たときに Microsoft 側も更新します。
+- Microsoft のトークン（約1時間で切れる）は KV に暗号化して保存し、その鍵は claude.ai に渡したトークンでしか取り出せないようにしています（[docs/architecture.md](../docs/architecture.md)）。claude.ai に渡すトークンの寿命を Microsoft 側に合わせてあり、claude.ai が更新しに来たときに Microsoft 側も更新します。
 - `src/auth/` は上流に依存しない作りです。Discord など別のサービス用のコネクタを作るときは、`src/microsoft.ts` に当たる設定を書き換えれば使い回せます。Discord コネクタを作る段階でリポジトリ直下の共有パッケージへ切り出す予定です（[ルートの README](../README.md#認証まわりの共有)）。
 
 ```

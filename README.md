@@ -17,7 +17,13 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 - ログインできるアカウントは `ALLOWED_USERS` で許可制にします
 - KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います
 
+## しくみと認証の扱い
+
+claude.ai → この Worker → Microsoft Graph → OneNote の流れ、ログインの流れ、どの認証情報がどこに置かれるか、取り消しの方法、書き込みの安全策を、図つきで [docs/architecture.md](docs/architecture.md) にまとめています。
+
 ## 自分用にデプロイする
+
+初めての人向けの詳しい手順（アカウントの準備、tfvars の例、claude.ai への追加、よくあるエラー、片付け）は [docs/setup-guide.md](docs/setup-guide.md) にあります。以下は要点です。
 
 コードは公開していますが、Worker は各自の Cloudflare アカウントにデプロイして、自分のアカウントだけで使う前提です。
 OneNote の場合の流れは次のとおりです（くわしくは [infra/README.md](infra/README.md) と [onenote/README.md](onenote/README.md)）。
@@ -50,6 +56,8 @@ GitHub Actions（`.github/workflows/ci.yml`）で、onenote の型チェック�
 
 ## ドキュメント
 
+- [docs/architecture.md](docs/architecture.md)：しくみ・構成図・認証情報の置き場・取り消し方
+- [docs/setup-guide.md](docs/setup-guide.md)：自分用にデプロイして使う手順書
 - [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
 - [infra/README.md](infra/README.md)：Terraform で作るもの、手順、state の置き場
 - [docs/research.md](docs/research.md)：OneNote の現状、既存 OSS の調査、足りない点
