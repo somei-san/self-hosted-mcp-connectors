@@ -10,19 +10,16 @@ permissions:
   contents: read
 
 jobs:
-  onenote:
-    name: onenote（型チェック・テスト）
+  node:
+    name: Node（全ワークスペースの型チェック・テスト）
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: onenote
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: onenote/package-lock.json
+      # npm workspaces（packages/*・各コネクタ）をまとめて入れる
       - run: npm ci
       - run: npm run type-check
       - run: npm test

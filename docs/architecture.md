@@ -1,7 +1,7 @@
 # しくみと認証の扱い
 
 このコネクタを使う人が「自分の Microsoft アカウントや OneNote がどう扱われるか」を確かめられるように、構成と認証の流れをまとめます。
-書いてある内容は `onenote/src/` の実装と、使っているライブラリ [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)（v1.4 系）の動きに合わせています。
+書いてある内容は `packages/auth/src/`（全コネクタ共通の認証）と `onenote/src/` の実装と、使っているライブラリ [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)（v1.4 系）の動きに合わせています。
 
 ## 全体の構成
 

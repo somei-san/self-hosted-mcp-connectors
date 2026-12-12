@@ -4,7 +4,7 @@
  */
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Props } from "../auth/upstream";
+import type { Props } from "@mcp-connectors/auth";
 import {
 	GraphError,
 	getPageHtml,

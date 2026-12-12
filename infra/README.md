@@ -36,7 +36,7 @@ infra/
 ## 手順
 
 ```sh
-(cd onenote && npm install && npx wrangler login)   # sync-onenote.sh が wrangler を使うため
+(npm install && cd onenote && npx wrangler login)   # npm install はリポジトリ直下で   # sync-onenote.sh が wrangler を使うため
 
 cd infra
 cp terraform.tfvars.example terraform.tfvars   # アカウントID・テナントID・ホスト名・許可するメールアドレスを入れる

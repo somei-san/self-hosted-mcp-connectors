@@ -1,7 +1,7 @@
 /**
  * workers-oauth-provider の tokenExchangeCallback。
  *
- * MCPクライアントに発行するアクセストークンの寿命を上流（Microsoftは約1時間）に合わせ、
+ * MCPクライアントに発行するアクセストークンの寿命を上流（Microsoft・Googleは約1時間）に合わせ、
  * クライアントがリフレッシュしに来たタイミングで上流のトークンも取り直す。
  * こうしておくと、ツール実行中に上流トークンが切れることがほぼ無くなる。
  */
@@ -9,14 +9,14 @@ import type {
 	TokenExchangeCallbackOptions,
 	TokenExchangeCallbackResult,
 } from "@cloudflare/workers-oauth-provider";
-import { type Props, refreshUpstream, type UpstreamProvider } from "./upstream";
+import { type AuthEnv, type Props, refreshUpstream, type UpstreamProvider } from "./upstream";
 
 /** 上流の期限より少し早めに切らせるための余裕（秒） */
 const MARGIN_SECONDS = 300;
 
-export function makeTokenExchangeCallback(provider: UpstreamProvider) {
+export function makeTokenExchangeCallback<E extends AuthEnv>(provider: UpstreamProvider<E>) {
 	return async (
-		options: TokenExchangeCallbackOptions<Env>,
+		options: TokenExchangeCallbackOptions<E>,
 	): Promise<TokenExchangeCallbackResult | void> => {
 		const props = options.props as Props;
 		const now = Math.floor(Date.now() / 1000);

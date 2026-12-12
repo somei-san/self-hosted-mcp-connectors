@@ -35,17 +35,12 @@ claude.ai ──(このWorkerが発行するOAuthトークン)──▶ Worker /
 
 - Worker は claude.ai に対しては OAuth サーバー、Microsoft に対しては OAuth クライアントです。
 - Microsoft のトークン（約1時間で切れる）は KV に暗号化して保存し、その鍵は claude.ai に渡したトークンでしか取り出せないようにしています（[docs/architecture.md](../docs/architecture.md)）。claude.ai に渡すトークンの寿命を Microsoft 側に合わせてあり、claude.ai が更新しに来たときに Microsoft 側も更新します。
-- `src/auth/` は上流に依存しない作りです。Discord など別のサービス用のコネクタを作るときは、`src/microsoft.ts` に当たる設定を書き換えれば使い回せます。Discord コネクタを作る段階でリポジトリ直下の共有パッケージへ切り出す予定です（[ルートの README](../README.md#認証まわりの共有)）。
+- 認証まわりは、全コネクタ共通の [packages/auth/](../packages/auth/README.md)（`@mcp-connectors/auth`）にあります。このフォルダで書いているのは Microsoft 用の設定（`src/microsoft.ts`）と OneNote のツールだけです。
 
 ```
 src/
-  index.ts              入口（OAuthProvider と MCP の組み立て）
+  index.ts              入口（@mcp-connectors/auth/worker で組み立てる）
   microsoft.ts          Microsoft 用の設定（URL、scope、許可ユーザー判定）
-  auth/                 上流に依存しない認証まわり
-    handler.ts          /authorize と /callback
-    token-exchange.ts   トークン更新時に上流も更新する
-    upstream.ts         上流プロバイダーの型、コード交換、リフレッシュ
-    workers-oauth-utils.ts  公式ひな形のまま（CSRF・state・承認画面）
   onenote/
     graph.ts            Graph の OneNote API 呼び出し
     html-to-text.ts     ページHTML → テキスト
@@ -103,6 +98,8 @@ claude.ai の「設定 → コネクタ → カスタムコネクタを追加」
 承認画面 → Microsoft ログインと同意 → 完了で、ツールが使えるようになります。
 
 ## ローカル開発
+
+依存はリポジトリ直下で `npm install` すると入ります（npm workspaces）。
 
 ```sh
 cp .dev.vars.example .dev.vars   # 値を入れる（MS_CLIENT_ID などは cd ../infra && terraform output で確認できる）
