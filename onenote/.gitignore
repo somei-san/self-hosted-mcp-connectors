@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 .dev.vars
+# 自分の環境の値（KV の id・公開URL・カスタムドメイン）。sync-onenote.sh が作る
+wrangler.local.jsonc

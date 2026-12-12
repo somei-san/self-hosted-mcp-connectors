@@ -14,7 +14,7 @@ Cloudflare 公式ひな形（[cloudflare/ai の remote-mcp-github-oauth](https:/
 | `preview_page_update` | 書き込みのプレビュー（まだ書かない）。変更前後と確認トークンを返す |
 | `apply_page_update` | プレビューした内容を、確認トークン付きで反映する |
 
-書き込みの2つは、`wrangler.jsonc` の `WRITABLE_SECTION_IDS` にセクションの id を入れたときだけ出てきます（空なら読み取り専用）。
+書き込みの2つは、`WRITABLE_SECTION_IDS`（`wrangler.local.jsonc`） にセクションの id を入れたときだけ出てきます（空なら読み取り専用）。
 セクションの id は、接続後に Claude に `list_sections` を呼んでもらえば分かります。
 
 ### 書き込みの決まり
@@ -64,37 +64,37 @@ KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.m
 [infra/README.md](../infra/README.md#手順) のとおり `terraform apply` → `./scripts/sync-onenote.sh` を実行します。
 これで次がそろいます。
 
-- Cloudflare の KV（`OAUTH_KV`）。id は `wrangler.jsonc` に書き込まれます
+- Cloudflare の KV（`OAUTH_KV`）。id は `wrangler.local.jsonc`（コミットしない）に書き込まれます
 - Azure のアプリ登録（個人用アカウントのみ、リダイレクト URI、`Notes.ReadWrite`・`offline_access`・`User.Read`・`openid`・`profile`）
-- `MS_CLIENT_ID`・`MS_CLIENT_SECRET`・`COOKIE_ENCRYPTION_KEY` の wrangler シークレット
-- `wrangler.jsonc` の `MCP_RESOURCE` と `MS_TENANT`
+- `MS_CLIENT_ID`・`MS_CLIENT_SECRET`・`COOKIE_ENCRYPTION_KEY`・`ALLOWED_USERS` の wrangler シークレット
+- `wrangler.local.jsonc` の `MCP_RESOURCE` と `MS_TENANT`（自分のドメインなら `routes` も）
 
 組織アカウントの OneNote を使う場合は、`infra/terraform.tfvars` の `onenote.sign_in_audience` を `AzureADandPersonalMicrosoftAccount` にします（`MS_TENANT` は `common` になります）。
 
 ### 2. ログインを許すアカウントと書き込み先
 
-`wrangler.jsonc` の `ALLOWED_USERS` に、ログインを許す Microsoft アカウントのメールアドレスをカンマ区切りで入れて、デプロイし直します。空だと誰も使えません。
-書き込みも使うときは、`WRITABLE_SECTION_IDS` に書き込みを許すセクションの id を入れます。
+`infra/terraform.tfvars` の `onenote.allowed_users` に入れたメールアドレスが、Worker のシークレット `ALLOWED_USERS` に入ります。空だと誰も使えません。
+メールアドレスを公開リポジトリに出さないよう、`wrangler.jsonc` には書きません。
+書き込みも使うときは、`terraform.tfvars` の `onenote.writable_section_ids` に書き込みを許すセクションの id（`list_sections` で分かる）を入れます。`sync-onenote.sh` が `wrangler.local.jsonc` の `WRITABLE_SECTION_IDS` に入れます。
 
-```sh
-npx wrangler deploy
-```
+あとから変えるときは、`terraform.tfvars` を直して `terraform apply` → `./scripts/sync-onenote.sh --secrets-only` を実行します。
 
 ### 3. 手作業で作る場合
 
 Terraform を使わずに作る場合の手順です。
 
-1. KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.jsonc` の `<Add-KV-ID>` に入れ、`npx wrangler deploy` で URL を確かめる。
+1. `cp wrangler.jsonc wrangler.local.jsonc`（コミットしないファイル）。KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.local.jsonc` の `<Add-KV-ID>` に入れ、`npm run deploy` で URL を確かめる。
 2. [Azure ポータルの「アプリの登録」](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) で新規登録。
    アカウントの種類は「個人用 Microsoft アカウントのみ」、リダイレクト URI は種類「Web」で `https://onenote-mcp.<サブドメイン>.workers.dev/callback`（ローカル用に `http://localhost:8788/callback` も）。
 3. 「証明書とシークレット」で新しいクライアントシークレットを作り、**値** を控える。「API のアクセス許可」で Microsoft Graph の委任されたアクセス許可 `Notes.ReadWrite`、`offline_access`、`User.Read`、`openid`、`profile` を追加。
-4. `wrangler.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットを入れてデプロイ。
+4. `wrangler.local.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットを入れてデプロイ。
 
 ```sh
-npx wrangler secret put MS_CLIENT_ID
-npx wrangler secret put MS_CLIENT_SECRET
-openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY
-npx wrangler deploy
+npx wrangler secret put MS_CLIENT_ID -c wrangler.local.jsonc
+npx wrangler secret put MS_CLIENT_SECRET -c wrangler.local.jsonc
+openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY -c wrangler.local.jsonc
+npx wrangler secret put ALLOWED_USERS -c wrangler.local.jsonc   # 例：you@example.com
+npm run deploy
 ```
 
 ### 4. claude.ai に追加

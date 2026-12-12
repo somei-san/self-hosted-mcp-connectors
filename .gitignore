@@ -1,0 +1,11 @@
+# どのコネクタでもコミットしないもの（各フォルダの .gitignore と重ねて安全側に）
+.env
+.env.*
+.dev.vars
+wrangler.local.jsonc
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+.terraform/
+node_modules/
+.DS_Store
