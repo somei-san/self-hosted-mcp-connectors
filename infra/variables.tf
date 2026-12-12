@@ -40,3 +40,20 @@ variable "google_tasks" {
   })
   default = null
 }
+
+variable "discord" {
+  description = "Discord コネクタの設定。使わないなら書かない（null）"
+  type = object({
+    # Worker の公開ホスト名。workers.dev なら "discord-mcp.<サブドメイン>.workers.dev"
+    hostname = string
+    # ログインを許す Discord のユーザー ID（またはユーザー名）。Worker の secret ALLOWED_USERS に入る
+    allowed_users = list(string)
+    # Developer Portal のアプリの Client ID（Application ID）。シークレットとトークンはここに書かない
+    discord_client_id = string
+    # 読み書きを許すサーバー（guild）の id。そのサーバーの、Bot が見えるテキストチャンネルすべて
+    allowed_guild_ids = optional(list(string), [])
+    # 読み書きを許すチャンネルの id。サーバーと合わせて空なら、何もできない
+    allowed_channel_ids = optional(list(string), [])
+  })
+  default = null
+}

@@ -165,3 +165,45 @@ run "google_tasks" {
     error_message = "KV が作られない"
   }
 }
+
+run "discord_is_optional" {
+  command = apply
+
+  assert {
+    condition     = output.discord == null && length(module.discord_storage) == 0
+    error_message = "discord を書かなければ何も作らない"
+  }
+}
+
+run "discord" {
+  command = apply
+
+  variables {
+    discord = {
+      hostname            = "mcp-discord.example.com"
+      allowed_users       = ["111", "222"]
+      discord_client_id   = "999"
+      allowed_channel_ids = ["C1"]
+    }
+  }
+
+  assert {
+    condition     = output.discord.allowed_users == "111,222" && output.discord.allowed_channels == "C1" && output.discord.allowed_guilds == ""
+    error_message = "許可リストがカンマ区切りにならない"
+  }
+
+  assert {
+    condition     = output.discord.custom_domain == "mcp-discord.example.com"
+    error_message = "自分のドメインがカスタムドメインとして渡らない"
+  }
+
+  assert {
+    condition     = output.discord.bot_invite_url == "https://discord.com/oauth2/authorize?client_id=999&scope=bot&permissions=274877975552"
+    error_message = "Bot の招待 URL が想定と違う"
+  }
+
+  assert {
+    condition     = length(module.discord_storage) == 1
+    error_message = "KV が作られない"
+  }
+}

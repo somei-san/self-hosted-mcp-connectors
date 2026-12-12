@@ -1,0 +1,49 @@
+/**
+ * Wrangler 設定（コミットするひな形）
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ *
+ * 自分の環境の値（KV の id、公開URL、カスタムドメイン、使うサーバー・チャンネル）はこのファイルに書かず、
+ * コミットしない wrangler.local.jsonc に入れる（infra/scripts/sync-discord.sh が作る）。
+ * デプロイは `npm run deploy`（= wrangler deploy -c wrangler.local.jsonc）。
+ * ローカル開発（npm run dev）はこのファイルと .dev.vars を使う。
+ */
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "discord-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // MCPクライアントが接続するURL。本番の値は wrangler.local.jsonc に入る
+    "MCP_RESOURCE": "http://localhost:8790/mcp",
+    // 読み書きを許すサーバー（guild）の id。そのサーバーの、Bot が見えるテキストチャンネルすべてが対象になる
+    "ALLOWED_GUILD_IDS": "",
+    // 読み書きを許すチャンネルの id（スレッドは親チャンネルを入れれば対象になる）
+    // どちらも空なら、何も読めず投稿もできない。本番の値は wrangler.local.jsonc に入る
+    "ALLOWED_CHANNEL_IDS": ""
+  },
+  /**
+   * シークレット（wrangler secret put で設定）:
+   *   DISCORD_CLIENT_ID      Discord Developer Portal のアプリの Client ID（ログイン用）
+   *   DISCORD_CLIENT_SECRET  同アプリの Client Secret
+   *   DISCORD_BOT_TOKEN      同アプリの Bot のトークン（メッセージの読み書きに使う）
+   *   COOKIE_ENCRYPTION_KEY  openssl rand -hex 32 などで作った乱数
+   *   ALLOWED_USERS          ログインを許す Discord のユーザー ID（またはユーザー名）をカンマ区切りで。
+   *                          空だと誰もログインできない
+   */
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "<Add-KV-ID>"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "dev": {
+    "port": 8790
+  },
+  "secrets": {
+    "required": ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_BOT_TOKEN", "COOKIE_ENCRYPTION_KEY", "ALLOWED_USERS"]
+  }
+}

@@ -17,3 +17,11 @@ onenote = {
 #   google_client_id = "1234567890-xxxx.apps.googleusercontent.com"
 #   # allowed_tasklist_ids = ["MDEx..."]                  # 使うリストを絞る（list_tasklists で分かる）
 # }
+
+# Discord を使うときだけ（アプリと Bot は Developer Portal で手で作る。discord/README.md）
+# discord = {
+#   hostname            = "discord-mcp.<サブドメイン>.workers.dev"
+#   allowed_users       = ["123456789012345678"]        # 自分の Discord のユーザー ID
+#   discord_client_id   = "123456789012345678"          # アプリの Application ID
+#   allowed_channel_ids = ["123456789012345678"]        # 使うチャンネル（またはサーバーを allowed_guild_ids に）
+# }

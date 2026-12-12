@@ -1,0 +1,12 @@
+# ローカル開発用（wrangler dev）。.dev.vars にコピーして値を入れる。コミットしないこと。
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+DISCORD_BOT_TOKEN=
+COOKIE_ENCRYPTION_KEY=
+# ログインを許す Discord のユーザー ID（カンマ区切り）
+ALLOWED_USERS=
+# 使うサーバー・チャンネルの id（カンマ区切り）
+ALLOWED_GUILD_IDS=
+ALLOWED_CHANNEL_IDS=
+# wrangler.jsonc の既定値と同じ。必要なら変える
+MCP_RESOURCE=http://localhost:8790/mcp

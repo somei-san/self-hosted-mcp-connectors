@@ -39,3 +39,24 @@ output "google_tasks_cookie_encryption_key" {
   value     = var.google_tasks == null ? null : module.google_tasks_storage[0].cookie_encryption_key
   sensitive = true
 }
+
+output "discord" {
+  description = "scripts/sync-discord.sh が wrangler に渡す値（シークレット以外）。使わないなら null"
+  value = var.discord == null ? null : {
+    kv_namespace_id   = module.discord_storage[0].kv_namespace_id
+    mcp_resource      = "https://${var.discord.hostname}/mcp"
+    redirect_uri      = "https://${var.discord.hostname}/callback"
+    discord_client_id = var.discord.discord_client_id
+    custom_domain     = endswith(var.discord.hostname, ".workers.dev") ? null : var.discord.hostname
+    allowed_users     = join(",", var.discord.allowed_users)
+    allowed_guilds    = join(",", var.discord.allowed_guild_ids)
+    allowed_channels  = join(",", var.discord.allowed_channel_ids)
+    # Bot をサーバーに招く URL（チャンネルを見る・メッセージを送信・スレッドで送信・メッセージ履歴を読む）
+    bot_invite_url = "https://discord.com/oauth2/authorize?client_id=${var.discord.discord_client_id}&scope=bot&permissions=274877975552"
+  }
+}
+
+output "discord_cookie_encryption_key" {
+  value     = var.discord == null ? null : module.discord_storage[0].cookie_encryption_key
+  sensitive = true
+}
