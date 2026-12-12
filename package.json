@@ -1,0 +1,13 @@
+{
+	"name": "mcp-connectors",
+	"private": true,
+	"description": "Claude から自分のサービスを読み書きするためのリモート MCP コネクタ集",
+	"workspaces": [
+		"packages/*",
+		"onenote"
+	],
+	"scripts": {
+		"type-check": "npm run type-check --workspaces --if-present",
+		"test": "npm test --workspaces --if-present"
+	}
+}

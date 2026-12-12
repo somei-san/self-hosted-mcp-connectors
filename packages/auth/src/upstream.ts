@@ -1,5 +1,5 @@
 /**
- * 上流のOAuthプロバイダー（Microsoft、将来はDiscordなど）を表す共通の型と処理。
+ * 上流のOAuthプロバイダー（Microsoft・Google・Discord など）を表す共通の型と処理。
  *
  * このWorkerは2つの顔を持つ:
  *   - claude.ai などのMCPクライアントに対しては OAuth サーバー（workers-oauth-provider）
@@ -34,14 +34,23 @@ export type Props = {
 	upstream: UpstreamTokens;
 };
 
-export type UpstreamProvider = {
+/**
+ * 認証まわりが Worker の環境に求める最低限の項目。
+ * 各コネクタの Env（wrangler types が作る型）はこれを満たしていればよい。
+ */
+export type AuthEnv = {
+	OAUTH_KV: KVNamespace;
+	COOKIE_ENCRYPTION_KEY: string;
+};
+
+export type UpstreamProvider<E extends AuthEnv = AuthEnv> = {
 	/** 承認画面などに出す名前 */
 	displayName: string;
 	description: string;
-	authorizeUrl: (env: Env) => string;
-	tokenUrl: (env: Env) => string;
-	clientId: (env: Env) => string;
-	clientSecret: (env: Env) => string;
+	authorizeUrl: (env: E) => string;
+	tokenUrl: (env: E) => string;
+	clientId: (env: E) => string;
+	clientSecret: (env: E) => string;
 	scope: string;
 	/** 認可URLに足すパラメーター（prompt など） */
 	extraAuthorizeParams?: Record<string, string>;
@@ -49,12 +58,12 @@ export type UpstreamProvider = {
 	sendScopeOnTokenRequest?: boolean;
 	fetchUser: (accessToken: string) => Promise<UpstreamUser>;
 	/** ログインを許すユーザーか */
-	isAllowed: (user: UpstreamUser, env: Env) => boolean;
+	isAllowed: (user: UpstreamUser, env: E) => boolean;
 };
 
-export function buildAuthorizeUrl(
-	provider: UpstreamProvider,
-	env: Env,
+export function buildAuthorizeUrl<E extends AuthEnv>(
+	provider: UpstreamProvider<E>,
+	env: E,
 	redirectUri: string,
 	state: string,
 ): string {
@@ -78,9 +87,9 @@ type TokenResponse = {
 	error_description?: string;
 };
 
-async function requestToken(
-	provider: UpstreamProvider,
-	env: Env,
+async function requestToken<E extends AuthEnv>(
+	provider: UpstreamProvider<E>,
+	env: E,
 	params: Record<string, string>,
 ): Promise<{ ok: true; tokens: UpstreamTokens } | { ok: false; status: number; error: string }> {
 	const body = new URLSearchParams({
@@ -115,9 +124,9 @@ async function requestToken(
 }
 
 /** 認可コードを上流のトークンに交換する */
-export async function exchangeCode(
-	provider: UpstreamProvider,
-	env: Env,
+export async function exchangeCode<E extends AuthEnv>(
+	provider: UpstreamProvider<E>,
+	env: E,
 	code: string,
 	redirectUri: string,
 ): Promise<UpstreamTokens> {
@@ -134,9 +143,9 @@ export async function exchangeCode(
  * 上流のリフレッシュトークンでアクセストークンを取り直す。
  * 回復しようがない失敗は invalid_grant にして、クライアントに再ログインさせる。
  */
-export async function refreshUpstream(
-	provider: UpstreamProvider,
-	env: Env,
+export async function refreshUpstream<E extends AuthEnv>(
+	provider: UpstreamProvider<E>,
+	env: E,
 	current: UpstreamTokens,
 ): Promise<UpstreamTokens> {
 	if (!current.refreshToken) {
@@ -157,4 +166,16 @@ export async function refreshUpstream(
 	}
 	// 上流がリフレッシュトークンを回さなかった場合は前のものを使い続ける
 	return { ...result.tokens, refreshToken: result.tokens.refreshToken ?? current.refreshToken };
+}
+
+/**
+ * カンマ区切りの許可リスト（ALLOWED_USERS など）に、ユーザーの login か id が入っているか。
+ * 大文字・小文字は区別しない。空のリストなら誰も通さない。
+ */
+export function isInAllowList(user: UpstreamUser, csv: string | undefined): boolean {
+	const allowed = (csv || "")
+		.split(",")
+		.map((s) => s.trim().toLowerCase())
+		.filter(Boolean);
+	return allowed.includes(user.login.toLowerCase()) || allowed.includes(user.id.toLowerCase());
 }

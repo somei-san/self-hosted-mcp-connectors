@@ -39,15 +39,18 @@ OneNote の場合の流れは次のとおりです（くわしくは [infra/READ
 
 ## 認証まわりの共有
 
-`onenote/src/auth/` は、上流サービス（Microsoft など）に依存しない作りにしてあり、Discord でも使い回す前提です。
-ただし今は OneNote の Worker の中に置いたままにしています。
+認証まわり（claude.ai 向けの OAuth サーバー、上流サービスへのログイン、トークンの更新、承認画面）は、どのコネクタでも同じなので [packages/auth/](packages/auth/README.md) に共有パッケージ `@mcp-connectors/auth` として置いています。
+リポジトリ直下が npm workspaces になっていて、各コネクタはこれに乗っています。コネクタごとに書くのは、上流サービスの設定（URL・scope・ユーザー情報の取り方・許可の判定）とツールだけです。
 
-- 使う側が OneNote 1つだけのうちに共有の形を決めると、Discord を作るときに合わない所が出やすいため
-- 切り出すときは、リポジトリ直下に npm workspaces の共有パッケージ（例：`packages/auth/`）を作り、各 Worker 固有の `Env` 型に頼っている箇所を、必要な項目（`OAUTH_KV`・`COOKIE_ENCRYPTION_KEY`）だけの型に置き換えます
+```sh
+npm install          # リポジトリ直下で。全コネクタと packages/ の依存がまとめて入る
+npm run type-check   # 全ワークスペース
+npm test             # 全ワークスペース
+```
 
 ## CI
 
-GitHub Actions（`.github/workflows/ci.yml`）で、onenote の型チェックとテスト、infra の `terraform fmt`・`validate`・`test`（モック）を流します。実環境へのデプロイはしません。
+GitHub Actions（`.github/workflows/ci.yml`）で、全ワークスペース（packages/・各コネクタ）の型チェックとテスト、infra の `terraform fmt`・`validate`・`test`（モック）を流します。実環境へのデプロイはしません。
 
 ## 目的と対象外
 

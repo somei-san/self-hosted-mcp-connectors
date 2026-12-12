@@ -1,11 +1,11 @@
 /**
  * /authorize と /callback を受け持つ Hono アプリ。
  * Cloudflare 公式ひな形（cloudflare/ai の remote-mcp-github-oauth）をもとに、
- * 上流プロバイダーを差し替えられるようにしたもの。
+ * 上流プロバイダーを差し替えられるようにしたもの。各コネクタで共通。
  */
 import type { AuthRequest, OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { Hono } from "hono";
-import { buildAuthorizeUrl, exchangeCode, type Props, type UpstreamProvider } from "./upstream";
+import { type AuthEnv, buildAuthorizeUrl, exchangeCode, type Props, type UpstreamProvider } from "./upstream";
 import {
 	addApprovedClient,
 	bindStateToSession,
@@ -19,14 +19,20 @@ import {
 	validateOAuthState,
 } from "./workers-oauth-utils";
 
-type Bindings = Env & { OAUTH_PROVIDER: OAuthHelpers };
+export type AuthHandlerOptions = {
+	/** 許可されていないアカウントのときに出す、設定の直し方の一言 */
+	notAllowedHint?: string;
+};
 
-export function createAuthHandler(provider: UpstreamProvider) {
-	const app = new Hono<{ Bindings: Bindings }>();
+export function createAuthHandler<E extends AuthEnv>(
+	provider: UpstreamProvider<E>,
+	options: AuthHandlerOptions = {},
+) {
+	const app = new Hono<{ Bindings: E & { OAUTH_PROVIDER: OAuthHelpers } }>();
 
 	const redirectToUpstream = (
 		request: Request,
-		env: Env,
+		env: E,
 		stateToken: string,
 		headers: Headers = new Headers(),
 	) => {
@@ -131,7 +137,7 @@ export function createAuthHandler(provider: UpstreamProvider) {
 			if (!provider.isAllowed(user, c.env)) {
 				return c.html(
 					`<p>このアカウント（${sanitizeText(user.login)}）はこのサーバーの利用を許可されていません。</p>` +
-						"<p>使う場合は Worker のシークレット ALLOWED_USERS にこのアドレスを足してください。</p>",
+						`<p>${sanitizeText(options.notAllowedHint ?? "使う場合は Worker のシークレット ALLOWED_USERS にこのアカウントを足してください。")}</p>`,
 					403,
 				);
 			}

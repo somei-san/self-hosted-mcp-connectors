@@ -1,12 +1,12 @@
 /**
  * Microsoft（Entra ID / 個人用Microsoftアカウント）を上流とする設定。
  */
-import type { UpstreamProvider, UpstreamUser } from "./auth/upstream";
+import { isInAllowList, type UpstreamProvider, type UpstreamUser } from "@mcp-connectors/auth";
 
 const loginBase = (env: Env) =>
 	`https://login.microsoftonline.com/${encodeURIComponent(env.MS_TENANT || "consumers")}/oauth2/v2.0`;
 
-export const microsoft: UpstreamProvider = {
+export const microsoft: UpstreamProvider<Env> = {
 	displayName: "OneNote MCP",
 	description: "Claude から自分の OneNote を読み書きするための MCP サーバーです。",
 	authorizeUrl: (env) => `${loginBase(env)}/authorize`,
@@ -32,11 +32,5 @@ export const microsoft: UpstreamProvider = {
 		const login = (me.mail || me.userPrincipalName || me.id).toLowerCase();
 		return { id: me.id, name: me.displayName || login, login };
 	},
-	isAllowed: (user, env) => {
-		const allowed = (env.ALLOWED_USERS || "")
-			.split(",")
-			.map((s) => s.trim().toLowerCase())
-			.filter(Boolean);
-		return allowed.includes(user.login) || allowed.includes(user.id.toLowerCase());
-	},
+	isAllowed: (user, env) => isInAllowList(user, env.ALLOWED_USERS),
 };
