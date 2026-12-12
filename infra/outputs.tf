@@ -21,3 +21,21 @@ output "onenote_cookie_encryption_key" {
   value     = module.onenote_storage.cookie_encryption_key
   sensitive = true
 }
+
+output "google_tasks" {
+  description = "scripts/sync-google-tasks.sh が wrangler に渡す値（シークレット以外）。使わないなら null"
+  value = var.google_tasks == null ? null : {
+    kv_namespace_id   = module.google_tasks_storage[0].kv_namespace_id
+    mcp_resource      = "https://${var.google_tasks.hostname}/mcp"
+    redirect_uri      = "https://${var.google_tasks.hostname}/callback"
+    google_client_id  = var.google_tasks.google_client_id
+    custom_domain     = endswith(var.google_tasks.hostname, ".workers.dev") ? null : var.google_tasks.hostname
+    allowed_users     = join(",", var.google_tasks.allowed_users)
+    allowed_tasklists = join(",", var.google_tasks.allowed_tasklist_ids)
+  }
+}
+
+output "google_tasks_cookie_encryption_key" {
+  value     = var.google_tasks == null ? null : module.google_tasks_storage[0].cookie_encryption_key
+  sensitive = true
+}

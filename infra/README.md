@@ -18,7 +18,8 @@ infra/
   modules/
     worker-storage/        KV と Cookie 鍵（workers-oauth-provider を使う Worker に共通。Discord でも使う）
     microsoft-oauth-app/   Entra のアプリ登録とシークレット（OneNote 用）
-  scripts/sync-onenote.sh  Terraform の出力 → wrangler.local.jsonc とシークレット
+  scripts/sync-onenote.sh  Terraform の出力 → wrangler.local.jsonc とシークレット（OneNote）
+  scripts/sync-google-tasks.sh  同（Google ToDo）
   tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
 ```
 
@@ -104,7 +105,19 @@ terraform init -backend=false
 terraform test
 ```
 
-## Discord を足すとき
+## Google ToDo コネクタ
 
-`main.tf` に `module "discord_storage"`（`modules/worker-storage`）を1つ足せば、KV と Cookie 鍵ができます。
-Discord 側のアプリ登録は公式の Terraform プロバイダーが無いため、Developer Portal で手作業になります（クライアントIDとシークレットは `wrangler secret put` で直接入れる）。
+`terraform.tfvars` に `google_tasks = { ... }` を書いたときだけ、KV と Cookie 鍵（`module.google_tasks_storage`）を作ります。書かなければ何も作りません。
+Google の OAuth クライアントは API でも Terraform でも作れないため、Google Cloud コンソールで手作業です（[google-tasks/README.md](../google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業)）。
+クライアント ID だけを tfvars に入れ、シークレットは state に入れずに `./scripts/sync-google-tasks.sh` が入力を求めて Worker のシークレットへ直接入れます。
+
+```sh
+terraform apply
+./scripts/sync-google-tasks.sh                  # 初回（wrangler.local.jsonc を作る → デプロイ → シークレット）
+./scripts/sync-google-tasks.sh --secrets-only   # ALLOWED_USERS などを変えたとき
+```
+
+## 別のコネクタを足すとき
+
+`main.tf` に `modules/worker-storage` を使う module を1つ足せば、KV と Cookie 鍵ができます（`google_tasks` と同じく、変数が null なら作らない形にする）。
+上流のアプリ登録が Terraform で作れないサービス（Discord など）は手作業にし、クライアントIDとシークレットは `wrangler secret put` で直接入れます。
