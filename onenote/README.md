@@ -1,0 +1,113 @@
+# OneNote コネクタ（Cloudflare Workers）
+
+claude.ai から自分の OneNote を読むためのリモート MCP サーバーです。
+Cloudflare 公式ひな形（[cloudflare/ai の remote-mcp-github-oauth](https://github.com/cloudflare/ai/tree/main/demos/remote-mcp-github-oauth)）をもとに、ログイン先を Microsoft に差し替えています。
+
+## 今できること
+
+| ツール | 内容 |
+| --- | --- |
+| `list_notebooks` | ノートブック一覧 |
+| `list_sections` | セクション一覧（ノートブック指定も可） |
+| `list_pages` | セクション内のページ一覧（新しい順） |
+| `get_page` | ページ本文（読みやすいテキスト、または id 付きの元HTML） |
+| `preview_page_update` | 書き込みのプレビュー（まだ書かない）。変更前後と確認トークンを返す |
+| `apply_page_update` | プレビューした内容を、確認トークン付きで反映する |
+
+書き込みの2つは、`WRITABLE_SECTION_IDS`（`wrangler.local.jsonc`） にセクションの id を入れたときだけ出てきます（空なら読み取り専用）。
+セクションの id は、接続後に Claude に `list_sections` を呼んでもらえば分かります。
+
+### 書き込みの決まり
+
+- 書けるのは `WRITABLE_SECTION_IDS` のセクションにあるページだけです。
+- できるのは、ページ末尾か div・ul・ol への **追記** と、段落や箇条書きの項目を id で指定した **置き換え** だけです。削除はできず、中身が空になる置き換えも断ります。
+- 書く前に必ず `preview_page_update` で変更前後を見せます。そのとき出る確認トークン（15分有効）が無いと書きません。トークンには変更内容とページの最終更新日時が入っているので、プレビュー後に内容を変えたり、ページが他で更新されたりした場合も断ります。
+- **表は扱いません。** Microsoft Graph は表の行やセルを単位にした更新ができず（表ごと置き換えるしかない）、個人用アカウントでは表への書き込みで表が崩れる報告もあります。表の中の要素の置き換えや、表・画像を含むHTMLの書き込みは断ります。筋トレメニューを表で書いている場合は、書き込みたい部分だけ箇条書きか段落にしておくのがおすすめです。
+- 実際の Microsoft のアカウントではまだ試していません（`src/onenote/write.ts` の判定はテストで確認済み）。
+
+## しくみ
+
+```
+claude.ai ──(このWorkerが発行するOAuthトークン)──▶ Worker /mcp ──(Microsoftのトークン)──▶ Microsoft Graph
+              ▲                                         │
+              └──── /authorize → Microsoftログイン → /callback
+```
+
+- Worker は claude.ai に対しては OAuth サーバー、Microsoft に対しては OAuth クライアントです。
+- Microsoft のトークン（約1時間で切れる）は KV に暗号化して保存し、その鍵は claude.ai に渡したトークンでしか取り出せないようにしています（[docs/architecture.md](../docs/architecture.md)）。claude.ai に渡すトークンの寿命を Microsoft 側に合わせてあり、claude.ai が更新しに来たときに Microsoft 側も更新します。
+- `src/auth/` は上流に依存しない作りです。Discord など別のサービス用のコネクタを作るときは、`src/microsoft.ts` に当たる設定を書き換えれば使い回せます。Discord コネクタを作る段階でリポジトリ直下の共有パッケージへ切り出す予定です（[ルートの README](../README.md#認証まわりの共有)）。
+
+```
+src/
+  index.ts              入口（OAuthProvider と MCP の組み立て）
+  microsoft.ts          Microsoft 用の設定（URL、scope、許可ユーザー判定）
+  auth/                 上流に依存しない認証まわり
+    handler.ts          /authorize と /callback
+    token-exchange.ts   トークン更新時に上流も更新する
+    upstream.ts         上流プロバイダーの型、コード交換、リフレッシュ
+    workers-oauth-utils.ts  公式ひな形のまま（CSRF・state・承認画面）
+  onenote/
+    graph.ts            Graph の OneNote API 呼び出し
+    html-to-text.ts     ページHTML → テキスト
+    page-elements.ts    ページHTMLから id で要素を探す
+    write.ts            書き込みの検証・プレビュー・確認トークン
+    tools.ts            MCP ツール定義
+test/                   vitest（npm test）
+```
+
+## セットアップ手順
+
+KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.md)（Terraform）で作ります。
+
+### 1. Terraform でクラウド側を作る
+
+[infra/README.md](../infra/README.md#手順) のとおり `terraform apply` → `./scripts/sync-onenote.sh` を実行します。
+これで次がそろいます。
+
+- Cloudflare の KV（`OAUTH_KV`）。id は `wrangler.local.jsonc`（コミットしない）に書き込まれます
+- Azure のアプリ登録（個人用アカウントのみ、リダイレクト URI、`Notes.ReadWrite`・`offline_access`・`User.Read`・`openid`・`profile`）
+- `MS_CLIENT_ID`・`MS_CLIENT_SECRET`・`COOKIE_ENCRYPTION_KEY`・`ALLOWED_USERS` の wrangler シークレット
+- `wrangler.local.jsonc` の `MCP_RESOURCE` と `MS_TENANT`（自分のドメインなら `routes` も）
+
+組織アカウントの OneNote を使う場合は、`infra/terraform.tfvars` の `onenote.sign_in_audience` を `AzureADandPersonalMicrosoftAccount` にします（`MS_TENANT` は `common` になります）。
+
+### 2. ログインを許すアカウントと書き込み先
+
+`infra/terraform.tfvars` の `onenote.allowed_users` に入れたメールアドレスが、Worker のシークレット `ALLOWED_USERS` に入ります。空だと誰も使えません。
+メールアドレスを公開リポジトリに出さないよう、`wrangler.jsonc` には書きません。
+書き込みも使うときは、`terraform.tfvars` の `onenote.writable_section_ids` に書き込みを許すセクションの id（`list_sections` で分かる）を入れます。`sync-onenote.sh` が `wrangler.local.jsonc` の `WRITABLE_SECTION_IDS` に入れます。
+
+あとから変えるときは、`terraform.tfvars` を直して `terraform apply` → `./scripts/sync-onenote.sh --secrets-only` を実行します。
+
+### 3. 手作業で作る場合
+
+Terraform を使わずに作る場合の手順です。
+
+1. `cp wrangler.jsonc wrangler.local.jsonc`（コミットしないファイル）。KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.local.jsonc` の `<Add-KV-ID>` に入れ、`npm run deploy` で URL を確かめる。
+2. [Azure ポータルの「アプリの登録」](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) で新規登録。
+   アカウントの種類は「個人用 Microsoft アカウントのみ」、リダイレクト URI は種類「Web」で `https://onenote-mcp.<サブドメイン>.workers.dev/callback`（ローカル用に `http://localhost:8788/callback` も）。
+3. 「証明書とシークレット」で新しいクライアントシークレットを作り、**値** を控える。「API のアクセス許可」で Microsoft Graph の委任されたアクセス許可 `Notes.ReadWrite`、`offline_access`、`User.Read`、`openid`、`profile` を追加。
+4. `wrangler.local.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットを入れてデプロイ。
+
+```sh
+npx wrangler secret put MS_CLIENT_ID -c wrangler.local.jsonc
+npx wrangler secret put MS_CLIENT_SECRET -c wrangler.local.jsonc
+openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY -c wrangler.local.jsonc
+npx wrangler secret put ALLOWED_USERS -c wrangler.local.jsonc   # 例：you@example.com
+npm run deploy
+```
+
+### 4. claude.ai に追加
+
+claude.ai の「設定 → コネクタ → カスタムコネクタを追加」で URL に `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` を入れます。
+承認画面 → Microsoft ログインと同意 → 完了で、ツールが使えるようになります。
+
+## ローカル開発
+
+```sh
+cp .dev.vars.example .dev.vars   # 値を入れる（MS_CLIENT_ID などは cd ../infra && terraform output で確認できる）
+npm run dev                      # http://localhost:8788
+npx @modelcontextprotocol/inspector   # URL に http://localhost:8788/mcp
+```
+
+`wrangler.jsonc` を変えたら `npm run cf-typegen` で型を作り直してください。

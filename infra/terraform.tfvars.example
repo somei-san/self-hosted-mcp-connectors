@@ -1,0 +1,11 @@
+# cp terraform.tfvars.example terraform.tfvars して値を入れる（terraform.tfvars はコミットしない）
+cloudflare_account_id = "0123456789abcdef0123456789abcdef"
+azure_tenant_id       = "00000000-0000-0000-0000-000000000000"
+
+onenote = {
+  hostname      = "onenote-mcp.<サブドメイン>.workers.dev" # 自分のドメインなら "mcp.example.com" など
+  allowed_users = ["you@example.com"]                      # ログインを許す Microsoft アカウント
+  # writable_section_ids = ["0-ABCDEF..."]                 # 書き込みを許すセクション（list_sections で分かる）
+  # sign_in_audience = "PersonalMicrosoftAccount"
+  # allow_localhost  = true
+}

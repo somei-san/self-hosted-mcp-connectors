@@ -1,17 +1,70 @@
-# onenote-mcp
+# mcp-connectors
 
-OneNote を claude.ai（スマホ含む）から読み書きできるようにするための、リモート MCP サーバーの調査・検討リポジトリ。
+claude.ai（スマホ含む）から自分のサービスを読み書きするための、自作リモート MCP コネクタ集です。
+コネクタごとにフォルダを分け、それぞれ独立した Cloudflare Worker としてデプロイします。
 
-まだ実装はなく、調査メモと論点の整理だけを置いている。方針はこれから詰める。
+## コネクタ
 
-## 目的
+| フォルダ | 対象 | 状態 |
+| --- | --- | --- |
+| [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
+| discord/ | Discord | 予定（未着手） |
+
+## 共通の構成
+
+- TypeScript + Cloudflare Workers + [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)
+- Worker は claude.ai に対しては OAuth サーバー、各サービスに対しては OAuth クライアントとして動きます（くわしくは [onenote/README.md](onenote/README.md#しくみ)）
+- ログインできるアカウントは `ALLOWED_USERS` で許可制にします
+- KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います
+
+## しくみと認証の扱い
+
+claude.ai → この Worker → Microsoft Graph → OneNote の流れ、ログインの流れ、どの認証情報がどこに置かれるか、取り消しの方法、書き込みの安全策を、図つきで [docs/architecture.md](docs/architecture.md) にまとめています。
+
+## 自分用にデプロイする
+
+初めての人向けの詳しい手順（アカウントの準備、tfvars の例、claude.ai への追加、よくあるエラー、片付け）は [docs/setup-guide.md](docs/setup-guide.md) にあります。以下は要点です。
+
+コードは公開していますが、Worker は各自の Cloudflare アカウントにデプロイして、自分のアカウントだけで使う前提です。
+OneNote の場合の流れは次のとおりです（くわしくは [infra/README.md](infra/README.md) と [onenote/README.md](onenote/README.md)）。
+
+1. 用意するもの：Cloudflare アカウント、Microsoft アカウント（OneNote）、Azure のディレクトリ（無料登録でできる）、Node.js、Terraform、Azure CLI
+2. `infra/terraform.tfvars.example` を `infra/terraform.tfvars` にコピーし、アカウントID・テナントID・公開ホスト名・ログインを許すメールアドレスを入れる
+3. `cd infra && terraform init && terraform apply` で KV・Azure のアプリ登録・シークレットを作る
+4. `./scripts/sync-onenote.sh` で `onenote/wrangler.local.jsonc` を作り、デプロイし、シークレットを登録する
+5. claude.ai の「設定 → コネクタ → カスタムコネクタを追加」に `https://<公開ホスト名>/mcp` を入れる
+
+自分の環境の値（KV の id、ドメイン、メールアドレス、シークレット）は、どれもコミットしないファイルか Worker のシークレットに入ります。
+コミットされる `onenote/wrangler.jsonc` はひな形なので、書き換えないでください。
+
+## 認証まわりの共有
+
+`onenote/src/auth/` は、上流サービス（Microsoft など）に依存しない作りにしてあり、Discord でも使い回す前提です。
+ただし今は OneNote の Worker の中に置いたままにしています。
+
+- 使う側が OneNote 1つだけのうちに共有の形を決めると、Discord を作るときに合わない所が出やすいため
+- 切り出すときは、リポジトリ直下に npm workspaces の共有パッケージ（例：`packages/auth/`）を作り、各 Worker 固有の `Env` 型に頼っている箇所を、必要な項目（`OAUTH_KV`・`COOKIE_ENCRYPTION_KEY`）だけの型に置き換えます
+
+## CI
+
+GitHub Actions（`.github/workflows/ci.yml`）で、onenote の型チェックとテスト、infra の `terraform fmt`・`validate`・`test`（モック）を流します。実環境へのデプロイはしません。
+
+## 目的と対象外
 
 - OneNote で管理している筋トレメニュー（計画）を、Claude から読んだり数字を書き換えたりできるようにする
-- 筋トレの記録（実績）は自作の iOS アプリで管理しているので、このリポジトリの対象外
+- 筋トレの記録（実績）は自作の iOS アプリで管理しているので対象外
 
 ## ドキュメント
 
-- [docs/research.md](docs/research.md)：現状、最初の OSS 調査（一部は oss-survey.md で更新）
+- [docs/architecture.md](docs/architecture.md)：しくみ・構成図・認証情報の置き場・取り消し方
+- [docs/setup-guide.md](docs/setup-guide.md)：自分用にデプロイして使う手順書
+- [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
+- [infra/README.md](infra/README.md)：Terraform で作るもの、手順、state の置き場
+- [docs/research.md](docs/research.md)：OneNote の現状、最初の OSS 調査（一部は oss-survey.md で更新）
 - [docs/oss-survey.md](docs/oss-survey.md)：類似 OSS・サービスと Graph API の制約の最新調査
 - [docs/options.md](docs/options.md)：観点ごとの選択肢、セキュリティ、推奨候補
-- [docs/open-questions.md](docs/open-questions.md)：決めることの一覧
+- [docs/open-questions.md](docs/open-questions.md)：OneNote で決めることの一覧
+
+## ライセンス
+
+[MIT](LICENSE)。セキュリティ上の問題の報告は [SECURITY.md](SECURITY.md) を見てください。
