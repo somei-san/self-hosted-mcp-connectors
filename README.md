@@ -60,7 +60,9 @@ GitHub Actions（`.github/workflows/ci.yml`）で、onenote の型チェック�
 - [docs/setup-guide.md](docs/setup-guide.md)：自分用にデプロイして使う手順書
 - [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
 - [infra/README.md](infra/README.md)：Terraform で作るもの、手順、state の置き場
-- [docs/research.md](docs/research.md)：OneNote の現状、既存 OSS の調査、足りない点
+- [docs/research.md](docs/research.md)：OneNote の現状、最初の OSS 調査（一部は oss-survey.md で更新）
+- [docs/oss-survey.md](docs/oss-survey.md)：類似 OSS・サービスと Graph API の制約の最新調査
+- [docs/options.md](docs/options.md)：観点ごとの選択肢、セキュリティ、推奨候補
 - [docs/open-questions.md](docs/open-questions.md)：OneNote で決めることの一覧
 
 ## ライセンス
