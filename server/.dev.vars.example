@@ -1,0 +1,4 @@
+# ローカル開発用（wrangler dev）。.dev.vars にコピーして値を入れる。コミットしないこと。
+MS_CLIENT_ID=
+MS_CLIENT_SECRET=
+COOKIE_ENCRYPTION_KEY=

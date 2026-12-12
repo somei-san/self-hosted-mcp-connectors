@@ -1,0 +1,43 @@
+/**
+ * Wrangler 設定
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "onenote-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // MCPクライアントが接続するURL。デプロイ後は
+    // https://onenote-mcp.<あなたのサブドメイン>.workers.dev/mcp に書き換える
+    "MCP_RESOURCE": "http://localhost:8788/mcp",
+    // Microsoftのテナント。個人用アカウントのみなら "consumers"、
+    // 組織アカウントも許すなら "common"、特定の組織だけならテナントID
+    "MS_TENANT": "consumers",
+    // ログインを許すMicrosoftアカウント（メールアドレス）をカンマ区切りで。
+    // 空のままだと誰もログインできない（拒否時の画面に実際のアドレスが出る）
+    "ALLOWED_USERS": ""
+  },
+  /**
+   * シークレット（wrangler secret put で設定）:
+   *   MS_CLIENT_ID          Azureアプリ登録のアプリケーション(クライアント)ID
+   *   MS_CLIENT_SECRET      同アプリのクライアントシークレット
+   *   COOKIE_ENCRYPTION_KEY openssl rand -hex 32 などで作った乱数
+   */
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "<Add-KV-ID>"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "dev": {
+    "port": 8788
+  },
+  "secrets": {
+    "required": ["MS_CLIENT_ID", "MS_CLIENT_SECRET", "COOKIE_ENCRYPTION_KEY"]
+  }
+}
