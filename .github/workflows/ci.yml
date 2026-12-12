@@ -1,0 +1,45 @@
+# 型チェック・テスト・Terraform の検証。実環境へのデプロイはしない。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  onenote:
+    name: onenote（型チェック・テスト）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: onenote
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: onenote/package-lock.json
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm test
+
+  infra:
+    name: infra（terraform fmt・validate・test）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.14"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      # モックのプロバイダーで動くので、クラウドの認証情報は要らない
+      - run: terraform test

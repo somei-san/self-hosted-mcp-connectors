@@ -17,7 +17,10 @@
     "MS_TENANT": "consumers",
     // ログインを許すMicrosoftアカウント（メールアドレス）をカンマ区切りで。
     // 空のままだと誰もログインできない（拒否時の画面に実際のアドレスが出る）
-    "ALLOWED_USERS": ""
+    "ALLOWED_USERS": "",
+    // 書き込みを許すセクションのid（list_sections で分かる）をカンマ区切りで。
+    // 空のままだと書き込みツールは出てこない（読み取りだけ）
+    "WRITABLE_SECTION_IDS": ""
   },
   /**
    * シークレット（wrangler secret put で設定）:

@@ -7,7 +7,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 
 | フォルダ | 対象 | 状態 |
 | --- | --- | --- |
-| [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールを実装済み。実ログインは未検証（Azure アプリ登録待ち）。書き込みは後段 |
+| [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
 | discord/ | Discord | 予定（未着手） |
 
 ## 共通の構成
@@ -24,6 +24,10 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 
 - 使う側が OneNote 1つだけのうちに共有の形を決めると、Discord を作るときに合わない所が出やすいため
 - 切り出すときは、リポジトリ直下に npm workspaces の共有パッケージ（例：`packages/auth/`）を作り、各 Worker 固有の `Env` 型に頼っている箇所を、必要な項目（`OAUTH_KV`・`COOKIE_ENCRYPTION_KEY`）だけの型に置き換えます
+
+## CI
+
+GitHub Actions（`.github/workflows/ci.yml`）で、onenote の型チェックとテスト、infra の `terraform fmt`・`validate`・`test`（モック）を流します。実環境へのデプロイはしません。
 
 ## 目的と対象外
 

@@ -11,7 +11,7 @@ import { registerOneNoteTools } from "./onenote/tools";
 function createServer() {
 	const server = new McpServer({ name: "onenote-mcp", version: "0.1.0" });
 	const props = getMcpAuthContext()?.props as Props | undefined;
-	if (props) registerOneNoteTools(server, props);
+	if (props) registerOneNoteTools(server, props, env);
 	return server;
 }
 

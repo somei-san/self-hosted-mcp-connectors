@@ -13,9 +13,10 @@ export class GraphError extends Error {
 	}
 }
 
-async function graphFetch(accessToken: string, url: string): Promise<Response> {
+async function graphFetch(accessToken: string, url: string, init: RequestInit = {}): Promise<Response> {
 	const resp = await fetch(url.startsWith("https://") ? url : `${GRAPH}${url}`, {
-		headers: { Authorization: `Bearer ${accessToken}` },
+		...init,
+		headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${accessToken}` },
 	});
 	if (!resp.ok) {
 		const text = await resp.text().catch(() => "");
@@ -86,4 +87,20 @@ export async function getPageMeta(token: string, pageId: string): Promise<Page> 
  */
 export async function getPageHtml(token: string, pageId: string): Promise<string> {
 	return (await graphFetch(token, `/pages/${encodeURIComponent(pageId)}/content?includeIDs=true`)).text();
+}
+
+/**
+ * ページを部分更新する。成功すると 204 が返る。
+ * https://learn.microsoft.com/graph/onenote-update-page
+ */
+export async function patchPage(
+	token: string,
+	pageId: string,
+	commands: { target: string; action: string; content: string }[],
+): Promise<void> {
+	await graphFetch(token, `/pages/${encodeURIComponent(pageId)}/content`, {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(commands),
+	});
 }

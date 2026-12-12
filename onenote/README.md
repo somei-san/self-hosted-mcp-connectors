@@ -3,17 +3,27 @@
 claude.ai から自分の OneNote を読むためのリモート MCP サーバーです。
 Cloudflare 公式ひな形（[cloudflare/ai の remote-mcp-github-oauth](https://github.com/cloudflare/ai/tree/main/demos/remote-mcp-github-oauth)）をもとに、ログイン先を Microsoft に差し替えています。
 
-## 今できること（第1段階：読み取りのみ）
+## 今できること
 
 | ツール | 内容 |
 | --- | --- |
 | `list_notebooks` | ノートブック一覧 |
 | `list_sections` | セクション一覧（ノートブック指定も可） |
 | `list_pages` | セクション内のページ一覧（新しい順） |
-| `get_page` | ページ本文（読みやすいテキスト、または data-id 付きの元HTML） |
+| `get_page` | ページ本文（読みやすいテキスト、または id 付きの元HTML） |
+| `preview_page_update` | 書き込みのプレビュー（まだ書かない）。変更前後と確認トークンを返す |
+| `apply_page_update` | プレビューした内容を、確認トークン付きで反映する |
 
-書き込みは後の段階で足します（対象セクション固定・削除なし）。
-Microsoft への同意は最初から `Notes.ReadWrite` で取るので、書き込みを足しても同意のやり直しは要りません。
+書き込みの2つは、`wrangler.jsonc` の `WRITABLE_SECTION_IDS` にセクションの id を入れたときだけ出てきます（空なら読み取り専用）。
+セクションの id は、接続後に Claude に `list_sections` を呼んでもらえば分かります。
+
+### 書き込みの決まり
+
+- 書けるのは `WRITABLE_SECTION_IDS` のセクションにあるページだけです。
+- できるのは、ページ末尾か div・ul・ol への **追記** と、段落や箇条書きの項目を id で指定した **置き換え** だけです。削除はできず、中身が空になる置き換えも断ります。
+- 書く前に必ず `preview_page_update` で変更前後を見せます。そのとき出る確認トークン（15分有効）が無いと書きません。トークンには変更内容とページの最終更新日時が入っているので、プレビュー後に内容を変えたり、ページが他で更新されたりした場合も断ります。
+- **表は扱いません。** Microsoft Graph は表の行やセルを単位にした更新ができず（表ごと置き換えるしかない）、個人用アカウントでは表への書き込みで表が崩れる報告もあります。表の中の要素の置き換えや、表・画像を含むHTMLの書き込みは断ります。筋トレメニューを表で書いている場合は、書き込みたい部分だけ箇条書きか段落にしておくのがおすすめです。
+- 実際の Microsoft のアカウントではまだ試していません（`src/onenote/write.ts` の判定はテストで確認済み）。
 
 ## しくみ
 
@@ -39,7 +49,10 @@ src/
   onenote/
     graph.ts            Graph の OneNote API 呼び出し
     html-to-text.ts     ページHTML → テキスト
+    page-elements.ts    ページHTMLから id で要素を探す
+    write.ts            書き込みの検証・プレビュー・確認トークン
     tools.ts            MCP ツール定義
+test/                   vitest（npm test）
 ```
 
 ## セットアップ手順
@@ -58,9 +71,10 @@ KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.m
 
 組織アカウントの OneNote を使う場合は、`infra/terraform.tfvars` の `onenote.sign_in_audience` を `AzureADandPersonalMicrosoftAccount` にします（`MS_TENANT` は `common` になります）。
 
-### 2. ログインを許すアカウント
+### 2. ログインを許すアカウントと書き込み先
 
 `wrangler.jsonc` の `ALLOWED_USERS` に、ログインを許す Microsoft アカウントのメールアドレスをカンマ区切りで入れて、デプロイし直します。空だと誰も使えません。
+書き込みも使うときは、`WRITABLE_SECTION_IDS` に書き込みを許すセクションの id を入れます。
 
 ```sh
 npx wrangler deploy
