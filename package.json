@@ -5,7 +5,8 @@
 	"workspaces": [
 		"packages/*",
 		"onenote",
-		"google-tasks"
+		"google-tasks",
+		"discord"
 	],
 	"scripts": {
 		"type-check": "npm run type-check --workspaces --if-present",

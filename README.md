@@ -9,7 +9,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 | --- | --- | --- |
 | [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
 | [google-tasks/](google-tasks/README.md) | Google ToDo（Google Tasks） | 一覧・追加・更新・完了（削除なし）を実装済み。実ログインは未検証（Google の OAuth クライアント作成待ち） |
-| discord/ | Discord | 予定（未着手） |
+| [discord/](discord/README.md) | Discord | 許可したサーバー・チャンネルのメッセージの読み取りと投稿（Bot 方式）を実装済み。用途は仮置き。実環境は未検証 |
 
 ## 共通の構成
 

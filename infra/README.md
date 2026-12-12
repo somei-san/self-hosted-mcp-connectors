@@ -20,6 +20,7 @@ infra/
     microsoft-oauth-app/   Entra のアプリ登録とシークレット（OneNote 用）
   scripts/sync-onenote.sh  Terraform の出力 → wrangler.local.jsonc とシークレット（OneNote）
   scripts/sync-google-tasks.sh  同（Google ToDo）
+  scripts/sync-discord.sh  同（Discord）
   tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
 ```
 
@@ -116,6 +117,12 @@ terraform apply
 ./scripts/sync-google-tasks.sh                  # 初回（wrangler.local.jsonc を作る → デプロイ → シークレット）
 ./scripts/sync-google-tasks.sh --secrets-only   # ALLOWED_USERS などを変えたとき
 ```
+
+## Discord コネクタ
+
+`terraform.tfvars` に `discord = { ... }` を書いたときだけ、KV と Cookie 鍵（`module.discord_storage`）を作ります。
+Discord のアプリと Bot は Developer Portal で手作業です（[discord/README.md](../discord/README.md#1-discord-developer-portal-でアプリと-bot-を作る手作業)）。
+Client ID だけを tfvars に入れ、Client Secret と Bot のトークンは `./scripts/sync-discord.sh` が入力を求めて Worker のシークレットへ直接入れます。スクリプトの最後に Bot の招待 URL が出ます。
 
 ## 別のコネクタを足すとき
 

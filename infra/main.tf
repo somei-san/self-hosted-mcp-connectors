@@ -36,3 +36,16 @@ module "google_tasks_storage" {
   account_id  = var.cloudflare_account_id
   worker_name = "google-tasks-mcp"
 }
+
+# ---- Discord ----
+# Discord のアプリ（ログイン用の OAuth と Bot）は Developer Portal で手で作る（公式の Terraform プロバイダーが無い）。
+# 手順は discord/README.md。Client Secret と Bot のトークンは state に入れず、
+# sync-discord.sh が wrangler secret put で直接聞く。
+
+module "discord_storage" {
+  source = "./modules/worker-storage"
+  count  = var.discord == null ? 0 : 1
+
+  account_id  = var.cloudflare_account_id
+  worker_name = "discord-mcp"
+}

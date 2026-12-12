@@ -8,6 +8,7 @@
 所要時間の目安：初めてなら1時間ほど。
 
 Google ToDo コネクタを足す場合は、この手順で infra を一度作ったあと [google-tasks/README.md のセットアップ](../google-tasks/README.md#セットアップ) を続けて行います（Google Cloud での OAuth クライアント作成 → tfvars に `google_tasks` → `terraform apply` → `./scripts/sync-google-tasks.sh`）。
+Discord コネクタも同じく [discord/README.md のセットアップ](../discord/README.md#セットアップ) です（Developer Portal でアプリと Bot を作成 → tfvars に `discord` → `terraform apply` → `./scripts/sync-discord.sh` → Bot をサーバーに招く）。
 
 ---
 
