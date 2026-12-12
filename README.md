@@ -15,6 +15,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 - TypeScript + Cloudflare Workers + [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)
 - Worker は claude.ai に対しては OAuth サーバー、各サービスに対しては OAuth クライアントとして動きます（くわしくは [onenote/README.md](onenote/README.md#しくみ)）
 - ログインできるアカウントは `ALLOWED_USERS` で許可制にします
+- KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います
 
 ## 認証まわりの共有
 
@@ -32,5 +33,6 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 ## ドキュメント
 
 - [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
+- [infra/README.md](infra/README.md)：Terraform で作るもの、手順、state の置き場
 - [docs/research.md](docs/research.md)：OneNote の現状、既存 OSS の調査、足りない点
 - [docs/open-questions.md](docs/open-questions.md)：OneNote で決めることの一覧
