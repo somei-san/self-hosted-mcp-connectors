@@ -1,17 +1,36 @@
-# onenote-mcp
+# mcp-connectors
 
-OneNote を claude.ai（スマホ含む）から読み書きできるようにするための、リモート MCP サーバーの調査・検討リポジトリ。
+claude.ai（スマホ含む）から自分のサービスを読み書きするための、自作リモート MCP コネクタ集です。
+コネクタごとにフォルダを分け、それぞれ独立した Cloudflare Worker としてデプロイします。
 
-構成は TypeScript + Cloudflare Workers + workers-oauth-provider に決めた。実装は [server/](server/README.md) にあり、今は読み取り（ノートブック・セクション・ページの一覧とページ本文）まで。書き込みは後段で足す。
+## コネクタ
 
-## 目的
+| フォルダ | 対象 | 状態 |
+| --- | --- | --- |
+| [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールを実装済み。実ログインは未検証（Azure アプリ登録待ち）。書き込みは後段 |
+| discord/ | Discord | 予定（未着手） |
+
+## 共通の構成
+
+- TypeScript + Cloudflare Workers + [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)
+- Worker は claude.ai に対しては OAuth サーバー、各サービスに対しては OAuth クライアントとして動きます（くわしくは [onenote/README.md](onenote/README.md#しくみ)）
+- ログインできるアカウントは `ALLOWED_USERS` で許可制にします
+
+## 認証まわりの共有
+
+`onenote/src/auth/` は、上流サービス（Microsoft など）に依存しない作りにしてあり、Discord でも使い回す前提です。
+ただし今は OneNote の Worker の中に置いたままにしています。
+
+- 使う側が OneNote 1つだけのうちに共有の形を決めると、Discord を作るときに合わない所が出やすいため
+- 切り出すときは、リポジトリ直下に npm workspaces の共有パッケージ（例：`packages/auth/`）を作り、各 Worker 固有の `Env` 型に頼っている箇所を、必要な項目（`OAUTH_KV`・`COOKIE_ENCRYPTION_KEY`）だけの型に置き換えます
+
+## 目的と対象外
 
 - OneNote で管理している筋トレメニュー（計画）を、Claude から読んだり数字を書き換えたりできるようにする
-- 筋トレの記録（実績）は自作の iOS アプリで管理しているので、このリポジトリの対象外
+- 筋トレの記録（実績）は自作の iOS アプリで管理しているので対象外
 
 ## ドキュメント
 
-- [server/README.md](server/README.md)：サーバーのしくみとセットアップ手順（Azure・Cloudflare）
-
-- [docs/research.md](docs/research.md)：現状、既存 OSS の調査、足りない点
-- [docs/open-questions.md](docs/open-questions.md)：決めることの一覧
+- [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
+- [docs/research.md](docs/research.md)：OneNote の現状、既存 OSS の調査、足りない点
+- [docs/open-questions.md](docs/open-questions.md)：OneNote で決めることの一覧

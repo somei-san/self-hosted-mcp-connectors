@@ -1,4 +1,4 @@
-# onenote-mcp サーバー（Cloudflare Workers）
+# OneNote コネクタ（Cloudflare Workers）
 
 claude.ai から自分の OneNote を読むためのリモート MCP サーバーです。
 Cloudflare 公式ひな形（[cloudflare/ai の remote-mcp-github-oauth](https://github.com/cloudflare/ai/tree/main/demos/remote-mcp-github-oauth)）をもとに、ログイン先を Microsoft に差し替えています。
@@ -25,7 +25,7 @@ claude.ai ──(このWorkerが発行するOAuthトークン)──▶ Worker /
 
 - Worker は claude.ai に対しては OAuth サーバー、Microsoft に対しては OAuth クライアントです。
 - Microsoft のトークン（約1時間で切れる）は、claude.ai に渡すトークンの中に暗号化して保存しています。claude.ai に渡すトークンの寿命を Microsoft 側に合わせてあり、claude.ai が更新しに来たときに Microsoft 側も更新します。
-- `src/auth/` は上流に依存しない作りです。Discord など別のサービス用のコネクタを作るときは、`src/microsoft.ts` に当たる設定を書き換えれば使い回せます。
+- `src/auth/` は上流に依存しない作りです。Discord など別のサービス用のコネクタを作るときは、`src/microsoft.ts` に当たる設定を書き換えれば使い回せます。Discord コネクタを作る段階でリポジトリ直下の共有パッケージへ切り出す予定です（[ルートの README](../README.md#認証まわりの共有)）。
 
 ```
 src/
@@ -47,7 +47,7 @@ src/
 ### 1. Cloudflare：KV を作ってデプロイ先 URL を決める
 
 ```sh
-cd server
+cd onenote
 npm install
 npx wrangler login
 npx wrangler kv namespace create OAUTH_KV   # 出てきた id を wrangler.jsonc の <Add-KV-ID> に入れる
