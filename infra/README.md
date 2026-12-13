@@ -24,36 +24,11 @@ infra/
   tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
 ```
 
-## 前提
-
-- Terraform 1.6 以上（`brew tap hashicorp/tap && brew install hashicorp/tap/terraform` など。Homebrew 本体の terraform はライセンス変更で更新されない）
-- Node.js（wrangler を `npx` で動かす）
-- Azure CLI（`brew install azure-cli`）
-- Cloudflare の API トークン：ダッシュボードの「My Profile → API Tokens → Create Token → Custom token」で、
-  **Account / Workers KV Storage / Edit** を付けて作る
-- Azure のディレクトリ（テナント）：個人用 Microsoft アカウントでも、アプリ登録にはディレクトリが要ります。
-  無い場合は Azure の無料アカウント登録で既定ディレクトリができます。テナントIDは
-  [Entra 管理センターの概要](https://entra.microsoft.com/#view/Microsoft_AAD_IAM/TenantOverview.ReactView) に出ています。
-
 ## 手順
 
-```sh
-(npm install && cd onenote && npx wrangler login)   # npm install はリポジトリ直下で   # sync-onenote.sh が wrangler を使うため
+導入の流れ（ツールの準備、Cloudflare の API トークン、`terraform.tfvars`、`terraform apply`、同期スクリプト）は [AGENTS.md の「導入の手順」](../AGENTS.md#導入の手順) にあります。ここには Terraform まわりの決まりだけを書きます。
 
-cd infra
-cp terraform.tfvars.example terraform.tfvars   # アカウントID・テナントID・ホスト名・許可するメールアドレスを入れる
-
-export CLOUDFLARE_API_TOKEN=...                # 上で作ったトークン
-az login --allow-no-subscriptions --tenant <テナントID>
-
-terraform init
-terraform plan        # 作られるものを確認
-terraform apply
-
-./scripts/sync-onenote.sh   # wrangler.local.jsonc を作る → デプロイ → シークレット登録
-```
-
-### 自分の環境の値をコミットしない
+## 自分の環境の値をコミットしない
 
 このリポジトリは公開できるように、個人の環境の値をコミット対象に入れない作りにしています。
 
@@ -67,7 +42,7 @@ terraform apply
 コミットする `onenote/wrangler.jsonc` はひな形のままにしておきます。
 許可するアカウントを変えたときは、`terraform.tfvars` を直して `terraform apply` → `./scripts/sync-onenote.sh --secrets-only` です。
 
-### ホスト名について
+## ホスト名について
 
 `onenote.hostname` には Worker を公開するホスト名を入れます。リダイレクト URI と `MCP_RESOURCE` はここから作ります。
 
@@ -104,7 +79,13 @@ terraform apply
 5. `terraform init -migrate-state` で、ローカルの state を R2 にコピーする（聞かれたら `yes`）。
 6. `terraform plan` が「No changes」になれば移行完了。ローカルの `terraform.tfstate*` は消してよい。
 
-別のPCでは、リポジトリを clone して 3・4 をやり、`terraform init` するだけです（`terraform.tfvars` も要るので、パスワード管理アプリなどに控えておくと楽です）。
+#### 別の PC で使い始める
+
+1. リポジトリを clone し、リポジトリ直下で `npm install`。
+2. 上の 3（キーチェーンへの登録と `.envrc`）と 4（`backend_override.tf`）を行う。
+3. `terraform.tfvars` を置く（コミットしないファイルなので、パスワード管理アプリなどに控えておく）。
+4. `terraform init` のあと `terraform plan` が「No changes」になれば使えます。
+5. デプロイもする場合は、`wrangler login` と（OneNote なら）`az login` をしてから同期スクリプトを実行します（`wrangler.local.jsonc` が作られる）。
 ロック（同時実行の防止）は付けていません。1人で使う前提です。
 
 ## テスト
