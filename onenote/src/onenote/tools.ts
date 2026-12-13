@@ -16,7 +16,7 @@ import {
 	listSections,
 	patchPage,
 } from "./graph";
-import { confirmWithUser, parseConfirmMode } from "./confirm";
+import { confirmWithUser, parseConfirmMode } from "@mcp-connectors/auth/confirm";
 import { htmlToText } from "./html-to-text";
 import {
 	type AccessChange,
@@ -43,7 +43,7 @@ export type ToolConfig = {
 	/** 書き込み許可リストの保存先（OAuth と同じ KV を使う） */
 	OAUTH_KV?: AccessStore;
 	COOKIE_ENCRYPTION_KEY: string;
-	/** "require"（既定）か "token"。confirm.ts を参照 */
+	/** "require"（既定）か "token"。packages/auth/src/confirm.ts を参照 */
 	WRITE_CONFIRMATION?: string;
 };
 
@@ -310,6 +310,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 					`OneNote のページ「${meta.title || "（タイトルなし）"}」（${meta.parentSection?.displayName ?? "?"}）に次の変更を書き込みます。\n\n` +
 						formatPreview(planned) +
 						(titleWarning(meta.title, changes as Change[]) ? `\n\n${titleWarning(meta.title, changes as Change[]).trim()}` : ""),
+					{ question: "この内容で OneNote に書き込みますか", approve: "書き込む" },
 				);
 				if (confirm.kind === "ask") return confirm.result;
 				if (confirm.kind === "rejected") return text(`書き込みませんでした。${confirm.reason}`);

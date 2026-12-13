@@ -56,7 +56,6 @@ src/
     html-to-text.ts     ページHTML → テキスト
     page-elements.ts    ページHTMLから id で要素を探す
     write.ts            書き込みの検証・プレビュー・確認トークン
-    confirm.ts          書き込み前の人の確認（elicitation）
     access.ts           書き込み許可リスト（KV）
     tools.ts            MCP ツール定義
 test/                   vitest（npm test）

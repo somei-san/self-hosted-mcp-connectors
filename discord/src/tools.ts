@@ -2,8 +2,10 @@
  * Discord のツール：list_channels、read_messages、post_message。
  * どれも許可したサーバー・チャンネル（ALLOWED_GUILD_IDS・ALLOWED_CHANNEL_IDS）の中だけで動く。
  * どちらも空なら、ツールは何も返さず断る。投稿は Bot の名前で行われ、メンションの通知は飛ばさない。
+ * 投稿の前には、クライアント（claude.ai）に確認フォームを出してもらい、人が「投稿する」を選んだときだけ投稿する。
  */
 import type { Props } from "@mcp-connectors/auth";
+import { confirmWithUser } from "@mcp-connectors/auth/confirm";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -23,7 +25,14 @@ export type ToolConfig = {
 	DISCORD_BOT_TOKEN: string;
 	ALLOWED_GUILD_IDS?: string;
 	ALLOWED_CHANNEL_IDS?: string;
+	/**
+	 * 確認フォームを出せないクライアントからの投稿をどうするか。
+	 * "require"（既定）：投稿しない／"off"：確認なしで投稿する
+	 */
+	POST_CONFIRMATION?: string;
 };
+
+const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const json = (v: unknown) => text(JSON.stringify(v, null, 2));
@@ -46,6 +55,7 @@ const snowflake = z.string().regex(/^\d{5,25}$/, "Discord の id（数字）");
 
 export function registerDiscordTools(server: McpServer, _props: Props, config: ToolConfig) {
 	const bot = config.DISCORD_BOT_TOKEN;
+	const requireConfirmation = config.POST_CONFIRMATION?.trim() !== "off";
 	const allow = parseAllowlist(config);
 
 	const loadAllowedChannel = async (channelId: string): Promise<Channel> => {
@@ -60,6 +70,7 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 	server.registerTool(
 		"list_channels",
 		{
+			annotations: READ_ONLY,
 			description:
 				"List the Discord text channels this connector may read and post in (only the servers/channels the owner allowed). " +
 				"Returns server name, channel id, name and topic.",
@@ -98,6 +109,7 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 	server.registerTool(
 		"read_messages",
 		{
+			annotations: READ_ONLY,
 			description:
 				"Read recent messages in an allowed Discord channel, oldest first. Use 'before' (a message id) to page further back, " +
 				"or 'after' to get only newer messages.",
@@ -119,20 +131,36 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 	server.registerTool(
 		"post_message",
 		{
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
 			description:
 				`Post a message to an allowed Discord channel. It is posted by the connector's bot, not by the user. Max ${MAX_CONTENT} characters. ` +
-				"Mentions (@everyone, @here, users, roles) are not notified. Confirm the exact text with the user before posting. " +
-				"Pass replyToMessageId to reply to a message.",
+				"Mentions (@everyone, @here, users, roles) are not notified. The server asks the user to confirm the exact text in a form; " +
+				"nothing is posted unless they agree. Only call this when the user asked to post. Pass replyToMessageId to reply to a message.",
 			inputSchema: z.object({
 				channelId: snowflake.describe("Channel id from list_channels"),
 				content: z.string().min(1).max(MAX_CONTENT),
 				replyToMessageId: snowflake.optional(),
 			}),
 		},
-		async ({ channelId, content, replyToMessageId }) =>
+		async ({ channelId, content, replyToMessageId }, ctx) =>
 			run(async () => {
 				const ch = await loadAllowedChannel(channelId);
-				const msg = await createMessage(bot, channelId, { content: validateContent(content), replyToMessageId });
+				validateContent(content);
+				const confirm = confirmWithUser(
+					ctx,
+					`Discord の #${ch.name ?? channelId} に、Bot の名前で次の内容を投稿します` +
+						`${replyToMessageId ? "（返信）" : ""}。\n\n${content}`,
+					{ key: "confirm_post", question: "この内容で投稿しますか", approve: "投稿する", reject: "やめる" },
+				);
+				if (confirm.kind === "ask") return confirm.result;
+				if (confirm.kind === "rejected") return text(`投稿しませんでした。${confirm.reason}`);
+				if (confirm.kind === "unsupported" && requireConfirmation) {
+					throw new Error(
+						"このクライアントは投稿前の確認フォームを出せないため、投稿しませんでした。" +
+							"（Worker の変数 POST_CONFIRMATION を off にすると、確認なしで投稿できます）",
+					);
+				}
+				const msg = await createMessage(bot, channelId, { content, replyToMessageId });
 				return text(`#${ch.name} に投稿しました（message id: ${msg.id}）。`);
 			}),
 	);

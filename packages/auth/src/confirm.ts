@@ -1,29 +1,29 @@
 /**
- * 書き込みの前に、人に確認を求める（MCP の elicitation、プロトコル 2026-07-28 の input_required）。
+ * 書き込みや投稿の前に、人に確認を求める（MCP の elicitation、プロトコル 2026-07-28 の input_required）。
+ * 各コネクタで共通。"@mcp-connectors/auth/confirm"
  *
- * 確認トークン（write.ts）は「プレビューと同じ内容しか書けない」ことを保証するが、
- * トークンはモデルが持っているので「人が見て同意した」ことは保証しない。
- * そこで apply_page_update の中で、クライアント（claude.ai など）に確認フォームを出してもらい、
- * 人が「書き込む」を選んだときだけ書き込む。モデルはこの答えを作れない。
+ * モデルがツールを呼べば書き込めてしまう作りだと、「人が見て同意した」ことは保証されない。
+ * そこでツールの中で、クライアント（claude.ai など）に確認フォームを出してもらい、
+ * 人が「実行する」側を選んだときだけ実行する。モデルはこの答えを作れない。
  */
 import { CLIENT_CAPABILITIES_META_KEY, acceptedContent, inputRequired } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 export const CONFIRM_KEY = "confirm_write";
-export const APPROVE = "書き込む";
+export const APPROVE = "実行する";
 export const REJECT = "やめる";
 
 // 真偽値は required の扱いがクライアントで揺れるので、選択肢にする
 const decisionSchema = (question: string, approve: string, reject: string) =>
 	z.object({ decision: z.enum([approve, reject]).describe(question) });
 
-/** 確認フォームの中身（既定はページへの書き込みの確認） */
+/** 確認フォームの中身。question・approve はコネクタごとに分かりやすい言葉にする */
 export type ConfirmOptions = { key?: string; question?: string; approve?: string; reject?: string };
 
 /**
- * 人の確認が取れないクライアントでどうするか（Worker の変数 WRITE_CONFIRMATION）
- * - "require"（既定）：書き込まない
- * - "token"：確認トークンだけで書き込む（以前の動き。確認フォームを出せないクライアント用）
+ * 人の確認が取れないクライアントでどうするか（OneNote は Worker の変数 WRITE_CONFIRMATION）
+ * - "require"（既定）：実行しない
+ * - "token"：確認なしで実行する（OneNote では確認トークンだけで書き込む。確認フォームを出せないクライアント用）
  */
 export type ConfirmMode = "require" | "token";
 export function parseConfirmMode(value: string | undefined): ConfirmMode {
@@ -67,7 +67,7 @@ export function confirmWithUser(
 ): ConfirmOutcome {
 	const {
 		key = CONFIRM_KEY,
-		question = "この内容で OneNote に書き込みますか",
+		question = "この内容で実行しますか",
 		approve = APPROVE,
 		reject = REJECT,
 	} = options;
