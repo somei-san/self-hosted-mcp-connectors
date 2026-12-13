@@ -2,7 +2,9 @@
  * Discord のツール：list_channels、read_messages、post_message。
  * どれも許可したサーバー・チャンネル（ALLOWED_GUILD_IDS・ALLOWED_CHANNEL_IDS）の中だけで動く。
  * どちらも空なら、ツールは何も返さず断る。投稿は Bot の名前で行われ、メンションの通知は飛ばさない。
- * 投稿の前には、クライアント（claude.ai）に確認フォームを出してもらい、人が「投稿する」を選んだときだけ投稿する。
+ * 投稿は新しいメッセージを足すだけ（既存のメッセージの編集・削除はしない）なので、既定では確認なしで投稿する。
+ * POST_CONFIRMATION=require にすると、投稿の前にクライアント（claude.ai）に確認フォームを出してもらい、
+ * 人が「投稿する」を選んだときだけ投稿する。
  */
 import type { Props } from "@mcp-connectors/auth";
 import { confirmWithUser } from "@mcp-connectors/auth/confirm";
@@ -26,8 +28,9 @@ export type ToolConfig = {
 	ALLOWED_GUILD_IDS?: string;
 	ALLOWED_CHANNEL_IDS?: string;
 	/**
-	 * 確認フォームを出せないクライアントからの投稿をどうするか。
-	 * "require"（既定）：投稿しない／"off"：確認なしで投稿する
+	 * 投稿の前に人の確認を取るか。
+	 * "off"（既定）：確認なしで投稿する（定期実行のタスクなど、人が答えられない場面でも投稿できる）
+	 * "require"：確認フォームで「投稿する」が選ばれたときだけ投稿する。確認フォームを出せないクライアントからは投稿しない
 	 */
 	POST_CONFIRMATION?: string;
 };
@@ -55,7 +58,7 @@ const snowflake = z.string().regex(/^\d{5,25}$/, "Discord の id（数字）");
 
 export function registerDiscordTools(server: McpServer, _props: Props, config: ToolConfig) {
 	const bot = config.DISCORD_BOT_TOKEN;
-	const requireConfirmation = config.POST_CONFIRMATION?.trim() !== "off";
+	const requireConfirmation = config.POST_CONFIRMATION?.trim() === "require";
 	const allow = parseAllowlist(config);
 
 	const loadAllowedChannel = async (channelId: string): Promise<Channel> => {
@@ -134,8 +137,8 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
 			description:
 				`Post a message to an allowed Discord channel. It is posted by the connector's bot, not by the user. Max ${MAX_CONTENT} characters. ` +
-				"Mentions (@everyone, @here, users, roles) are not notified. The server asks the user to confirm the exact text in a form; " +
-				"nothing is posted unless they agree. Only call this when the user asked to post. Pass replyToMessageId to reply to a message.",
+				"Mentions (@everyone, @here, users, roles) are not notified. Only call this when the user asked to post. " +
+				"Pass replyToMessageId to reply to a message.",
 			inputSchema: z.object({
 				channelId: snowflake.describe("Channel id from list_channels"),
 				content: z.string().min(1).max(MAX_CONTENT),
@@ -146,19 +149,21 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 			run(async () => {
 				const ch = await loadAllowedChannel(channelId);
 				validateContent(content);
-				const confirm = confirmWithUser(
-					ctx,
-					`Discord の #${ch.name ?? channelId} に、Bot の名前で次の内容を投稿します` +
-						`${replyToMessageId ? "（返信）" : ""}。\n\n${content}`,
-					{ key: "confirm_post", question: "この内容で投稿しますか", approve: "投稿する", reject: "やめる" },
-				);
-				if (confirm.kind === "ask") return confirm.result;
-				if (confirm.kind === "rejected") return text(`投稿しませんでした。${confirm.reason}`);
-				if (confirm.kind === "unsupported" && requireConfirmation) {
-					throw new Error(
-						"このクライアントは投稿前の確認フォームを出せないため、投稿しませんでした。" +
-							"（Worker の変数 POST_CONFIRMATION を off にすると、確認なしで投稿できます）",
+				if (requireConfirmation) {
+					const confirm = confirmWithUser(
+						ctx,
+						`Discord の #${ch.name ?? channelId} に、Bot の名前で次の内容を投稿します` +
+							`${replyToMessageId ? "（返信）" : ""}。\n\n${content}`,
+						{ key: "confirm_post", question: "この内容で投稿しますか", approve: "投稿する", reject: "やめる" },
 					);
+					if (confirm.kind === "ask") return confirm.result;
+					if (confirm.kind === "rejected") return text(`投稿しませんでした。${confirm.reason}`);
+					if (confirm.kind === "unsupported") {
+						throw new Error(
+							"このクライアントは投稿前の確認フォームを出せないため、投稿しませんでした。" +
+								"（Worker の変数 POST_CONFIRMATION を off にすると、確認なしで投稿できます）",
+						);
+					}
 				}
 				const msg = await createMessage(bot, channelId, { content, replyToMessageId });
 				return text(`#${ch.name} に投稿しました（message id: ${msg.id}）。`);

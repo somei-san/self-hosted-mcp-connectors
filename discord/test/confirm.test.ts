@@ -1,4 +1,4 @@
-// post_message が人の確認（elicitation）を経ないと投稿しないことを、
+// POST_CONFIRMATION=require のとき、post_message が人の確認（elicitation）を経ないと投稿しないことを、
 // 実際の MCP ハンドラーとクライアント（プロトコル 2026-07-28 / 2025-11-25）でつないで確かめる
 import type { Props } from "@mcp-connectors/auth";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -33,7 +33,7 @@ async function connect(opts: { mode?: string; modern: boolean; elicit?: (msg: st
 	const config: ToolConfig = {
 		DISCORD_BOT_TOKEN: "BOT",
 		ALLOWED_CHANNEL_IDS: CHANNEL,
-		POST_CONFIRMATION: opts.mode,
+		POST_CONFIRMATION: opts.mode ?? "require",
 	};
 	const handler = createMcpHandler(() => {
 		const s = new McpServer({ name: "discord-mcp", version: "test" });
@@ -95,7 +95,7 @@ describe("post_message の人の確認", () => {
 		expect(posts).toHaveLength(0);
 	});
 
-	it("確認フォームを出せないクライアントからは、既定では投稿しない", async () => {
+	it("確認フォームを出せないクライアントからは投稿しない", async () => {
 		for (const modern of [true, false]) {
 			const { client } = await connect({ modern });
 			const r = await post(client);
@@ -105,11 +105,18 @@ describe("post_message の人の確認", () => {
 		expect(posts).toHaveLength(0);
 	});
 
-	it("POST_CONFIRMATION=off なら確認なしで投稿する", async () => {
-		const { client } = await connect({ modern: false, mode: "off" });
-		const r = await post(client);
-		expect(r.text).toContain("投稿しました");
-		expect(posts).toHaveLength(1);
+	it("POST_CONFIRMATION=off（既定）なら、確認フォームを出せるクライアントでも確認なしで投稿する", async () => {
+		for (const mode of ["off", ""]) {
+			const { client, asked } = await connect({
+				modern: true,
+				mode,
+				elicit: () => ({ action: "accept", content: { decision: "やめる" } }),
+			});
+			const r = await post(client);
+			expect(r.text).toContain("投稿しました");
+			expect(asked).toHaveLength(0);
+		}
+		expect(posts).toHaveLength(2);
 	});
 
 	it("読み取り系と投稿のツールに annotations が付いている", async () => {
