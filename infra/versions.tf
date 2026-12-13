@@ -23,7 +23,7 @@ terraform {
   # state は既定でこのフォルダのローカルファイル（terraform.tfstate）。
   # 別のPCからも触るなら Cloudflare R2 に置ける（README の「state の置き場」参照）。
   # backend "s3" {
-  #   bucket                      = "mcp-connectors-tfstate"
+  #   bucket                      = "self-hosted-mcp-connectors-tfstate"
   #   key                         = "infra/terraform.tfstate"
   #   region                      = "auto"
   #   endpoints                   = { s3 = "https://<アカウントID>.r2.cloudflarestorage.com" }

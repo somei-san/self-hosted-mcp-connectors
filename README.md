@@ -1,4 +1,4 @@
-# mcp-connectors
+# self-hosted-mcp-connectors
 
 claude.ai（スマホ含む）から自分のサービスを読み書きするための、自作リモート MCP コネクタ集です。
 コネクタごとにフォルダを分け、それぞれ独立した Cloudflare Worker としてデプロイします。

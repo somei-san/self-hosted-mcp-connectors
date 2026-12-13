@@ -57,8 +57,8 @@ Terraform を使いたくない場合は、[onenote/README.md の「手作業で
 ## 3. コードを取ってくる
 
 ```sh
-git clone https://github.com/somei-san/onenote-mcp.git
-cd onenote-mcp
+git clone https://github.com/somei-san/self-hosted-mcp-connectors.git
+cd self-hosted-mcp-connectors
 npm install   # リポジトリ直下で（npm workspaces なので全コネクタの依存がまとめて入る）
 ```
 
