@@ -7,6 +7,8 @@ wrangler.local.jsonc
 *.tfstate
 *.tfstate.*
 terraform.tfvars
+# R2 の state 設定（アカウントIDが入る）
+*_override.tf
 .terraform/
 node_modules/
 .DS_Store

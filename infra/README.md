@@ -90,12 +90,22 @@ terraform apply
 
 ## state の置き場
 
-既定ではこのフォルダの `terraform.tfstate`（ローカルファイル）です。個人で1台のPCから触るならこれで十分です。
+既定ではこのフォルダの `terraform.tfstate`（ローカルファイル）です。1台のPCから触るならこれで十分です。
 
-- state には **クライアントシークレットと Cookie 暗号鍵が平文で入ります**。`.gitignore` 済みなので、コミットせず、PCのバックアップ（Time Machine など）に任せてください。
+- state には **クライアントシークレットと Cookie 暗号鍵が平文で入ります**。`.gitignore` 済みなので、コミットしないでください。
 - 失くした場合も、`terraform import` で KV とアプリ登録を取り込み直せば戻せます（シークレットは作り直しになるだけです）。
-- 別のPCや CI からも触るようになったら、Cloudflare R2 に置けます。R2 にバケットを作り、R2 用の API トークン（S3 互換のアクセスキー）を
-  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` に入れて、`versions.tf` の `backend "s3"` のコメントを外し、`terraform init -migrate-state` を実行します。
+
+### Cloudflare R2 に置く（別のPCからも触れるようにする）
+
+1. Cloudflare のダッシュボードで R2 を開き（初めてなら有効化）、バケット `self-hosted-mcp-connectors-tfstate` を作る。
+2. R2 の「API トークンを管理」で、このバケットだけに「オブジェクト読み取りと書き込み」を許すトークンを作り、アクセスキー ID とシークレットアクセスキーを控える。
+3. 2つをキーチェーンに入れ、`.envrc` で `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` に読み込む（[.envrc.example](.envrc.example)）。
+4. `cp backend_override.tf.example backend_override.tf` して、`<アカウントID>` を自分の値にする（`backend_override.tf` はコミットしない）。
+5. `terraform init -migrate-state` で、ローカルの state を R2 にコピーする（聞かれたら `yes`）。
+6. `terraform plan` が「No changes」になれば移行完了。ローカルの `terraform.tfstate*` は消してよい。
+
+別のPCでは、リポジトリを clone して 3・4 をやり、`terraform init` するだけです（`terraform.tfvars` も要るので、パスワード管理アプリなどに控えておくと楽です）。
+ロック（同時実行の防止）は付けていません。1人で使う前提です。
 
 ## テスト
 

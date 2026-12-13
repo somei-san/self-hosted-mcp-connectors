@@ -19,8 +19,9 @@
     // Microsoftのテナント。個人用アカウントのみなら "consumers"、
     // 組織アカウントも許すなら "common"、特定の組織だけならテナントID
     "MS_TENANT": "consumers",
-    // 書き込みを許すセクションのid（list_sections で分かる）をカンマ区切りで。
-    // 空のままだと書き込みツールは出てこない（読み取りだけ）。本番の値は wrangler.local.jsonc に入る
+    // 書き込みを許すセクションのid（list_sections で分かる）をカンマ区切りで（初期値）。
+    // 書き込み許可リストの初期値。claude.ai から set_write_access で切り替えた後は使わない（KV の内容を使う）。
+    // 空なら、切り替えるまで読み取りだけ。本番の値は wrangler.local.jsonc に入る
     "WRITABLE_SECTION_IDS": "",
     // 書き込みの前に人の確認（claude.ai の確認フォーム）を必須にするか。
     // "require"（既定）：確認フォームを出せないクライアントからは書き込まない

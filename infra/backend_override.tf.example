@@ -1,0 +1,21 @@
+# Terraform の state を Cloudflare R2 に置く設定。
+# このファイルを backend_override.tf にコピーし、<アカウントID> を自分の値にする。
+# backend_override.tf はコミットしない（.gitignore 済み）。無ければ state はローカルの terraform.tfstate。
+#
+# 認証は R2 の API トークン（S3 互換のアクセスキー）を環境変数で渡す：
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY（.envrc.example を参照）
+# 手順は README の「state の置き場」。
+terraform {
+  backend "s3" {
+    bucket                      = "self-hosted-mcp-connectors-tfstate"
+    key                         = "infra/terraform.tfstate"
+    region                      = "auto"
+    endpoints                   = { s3 = "https://<アカウントID>.r2.cloudflarestorage.com" }
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_path_style              = true
+  }
+}

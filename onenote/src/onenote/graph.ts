@@ -53,6 +53,7 @@ export type Page = {
 	lastModifiedDateTime?: string;
 	createdDateTime?: string;
 	parentSection?: { id: string; displayName: string };
+	parentNotebook?: { id: string; displayName: string };
 };
 
 export const listNotebooks = (token: string) =>
@@ -76,9 +77,24 @@ export async function getPageMeta(token: string, pageId: string): Promise<Page> 
 	return (await (
 		await graphFetch(
 			token,
-			`/pages/${encodeURIComponent(pageId)}?$select=id,title,createdDateTime,lastModifiedDateTime&$expand=parentSection($select=id,displayName)`,
+			`/pages/${encodeURIComponent(pageId)}?$select=id,title,createdDateTime,lastModifiedDateTime&$expand=parentSection($select=id,displayName),parentNotebook($select=id,displayName)`,
 		)
 	).json()) as Page;
+}
+
+export async function getNotebook(token: string, notebookId: string): Promise<Notebook> {
+	return (await (
+		await graphFetch(token, `/notebooks/${encodeURIComponent(notebookId)}?$select=id,displayName`)
+	).json()) as Notebook;
+}
+
+export async function getSection(token: string, sectionId: string): Promise<Section> {
+	return (await (
+		await graphFetch(
+			token,
+			`/sections/${encodeURIComponent(sectionId)}?$select=id,displayName&$expand=parentNotebook($select=id,displayName)`,
+		)
+	).json()) as Section;
 }
 
 /**

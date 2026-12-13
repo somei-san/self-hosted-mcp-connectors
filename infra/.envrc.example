@@ -1,0 +1,12 @@
+# direnv 用（.envrc にコピーして `direnv allow`）。.envrc はコミットしない（.gitignore 済み）。
+# 値は macOS のキーチェーンから読む。最初に一度だけ登録する：
+#   security add-generic-password -a "$USER" -s self-hosted-mcp-connectors/cloudflare-api-token -w
+#   security add-generic-password -a "$USER" -s self-hosted-mcp-connectors/r2-access-key-id -w
+#   security add-generic-password -a "$USER" -s self-hosted-mcp-connectors/r2-secret-access-key -w
+# （-w の後ろを空にすると、値を入力するよう聞かれる。履歴に残らない）
+
+export CLOUDFLARE_API_TOKEN="$(security find-generic-password -s self-hosted-mcp-connectors/cloudflare-api-token -w)"
+
+# state を R2 に置くとき（backend_override.tf を作ったとき）だけ必要
+export AWS_ACCESS_KEY_ID="$(security find-generic-password -s self-hosted-mcp-connectors/r2-access-key-id -w 2>/dev/null)"
+export AWS_SECRET_ACCESS_KEY="$(security find-generic-password -s self-hosted-mcp-connectors/r2-secret-access-key -w 2>/dev/null)"

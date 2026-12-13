@@ -21,17 +21,6 @@ terraform {
   }
 
   # state は既定でこのフォルダのローカルファイル（terraform.tfstate）。
-  # 別のPCからも触るなら Cloudflare R2 に置ける（README の「state の置き場」参照）。
-  # backend "s3" {
-  #   bucket                      = "self-hosted-mcp-connectors-tfstate"
-  #   key                         = "infra/terraform.tfstate"
-  #   region                      = "auto"
-  #   endpoints                   = { s3 = "https://<アカウントID>.r2.cloudflarestorage.com" }
-  #   skip_credentials_validation = true
-  #   skip_region_validation      = true
-  #   skip_requesting_account_id  = true
-  #   skip_metadata_api_check     = true
-  #   skip_s3_checksum            = true
-  #   use_path_style              = true
-  # }
+  # Cloudflare R2 に置くときは backend_override.tf.example を backend_override.tf にコピーして使う
+  # （アカウントIDが入るのでコミットしない。README の「state の置き場」参照）。
 }

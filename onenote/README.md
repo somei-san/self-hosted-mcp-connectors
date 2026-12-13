@@ -13,13 +13,21 @@ Cloudflare 公式ひな形（[cloudflare/ai の remote-mcp-github-oauth](https:/
 | `get_page` | ページ本文（読みやすいテキスト、または id 付きの元HTML） |
 | `preview_page_update` | 書き込みのプレビュー（まだ書かない）。変更前後と確認トークンを返す |
 | `apply_page_update` | プレビューした内容を、確認トークン付きで反映する。反映の前に claude.ai の確認フォームで本人に「書き込む／やめる」を選んでもらう |
+| `get_write_access` | 書き込みを許可している場所（ノートブック・除外セクション・セクション）を見る |
+| `set_write_access` | ノートブックかセクションの書き込み許可を付ける・外す。claude.ai の確認フォームで本人が「変える」を選んだときだけ変わる |
 
-書き込みの2つは、`WRITABLE_SECTION_IDS`（`wrangler.local.jsonc`） にセクションの id を入れたときだけ出てきます（空なら読み取り専用）。
-セクションの id は、接続後に Claude に `list_sections` を呼んでもらえば分かります。
+### 書き込みを許す場所（書き込み許可リスト）
+
+claude.ai で「○○ノートブックを書き込み可にして」「△△セクションは外して」と頼めば、`set_write_access` が確認フォームを出し、同意すると切り替わります。再デプロイは要りません。
+
+- **ノートブックごと** 許可でき、その中で書かせたくないセクションは **除外** にできます。ノートブックを許可せず **セクション単位** で許可することもできます。
+- 許可リストは Worker の KV（`OAUTH_KV`）に、Microsoft アカウントごとに保存します。
+- 許可を **広げる** のは確認フォームで本人が同意したときだけです（`WRITE_CONFIRMATION` が `token` でも同じ）。**狭める** だけなら、確認フォームを出せないクライアントからでも受け付けます。
+- KV にまだ何も無いときは、`WRITABLE_SECTION_IDS`（`wrangler.local.jsonc`）のセクションを初期値として使います。一度でも `set_write_access` で切り替えると、以後は KV の内容だけを見ます。
 
 ### 書き込みの決まり
 
-- 書けるのは `WRITABLE_SECTION_IDS` のセクションにあるページだけです。
+- 書けるのは書き込み許可リスト（上記）で許可した場所にあるページだけです。
 - できるのは、ページ末尾か div・ul・ol への **追記** と、段落や箇条書きの項目を id で指定した **置き換え** だけです。削除はできず、中身が空になる置き換えも断ります。
 - 書く前に必ず `preview_page_update` で変更前後を見せます。そのとき出る確認トークン（15分有効）が無いと書きません。トークンには変更内容とページの最終更新日時が入っているので、プレビュー後に内容を変えたり、ページが他で更新されたりした場合も断ります。
 - 反映の直前に、サーバーから claude.ai に確認フォーム（MCP の elicitation）を出してもらい、本人が「書き込む」を選んだときだけ書きます。モデルは答えを作れないので、モデルの判断だけでは書けません。確認フォームを出せないクライアントからは書き込みません（`WRITE_CONFIRMATION` を `token` にすると、以前どおり確認トークンだけで書けます）。
@@ -49,6 +57,7 @@ src/
     page-elements.ts    ページHTMLから id で要素を探す
     write.ts            書き込みの検証・プレビュー・確認トークン
     confirm.ts          書き込み前の人の確認（elicitation）
+    access.ts           書き込み許可リスト（KV）
     tools.ts            MCP ツール定義
 test/                   vitest（npm test）
 ```
@@ -73,7 +82,7 @@ KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.m
 
 `infra/terraform.tfvars` の `onenote.allowed_users` に入れたメールアドレスが、Worker のシークレット `ALLOWED_USERS` に入ります。空だと誰も使えません。
 メールアドレスを公開リポジトリに出さないよう、`wrangler.jsonc` には書きません。
-書き込みも使うときは、`terraform.tfvars` の `onenote.writable_section_ids` に書き込みを許すセクションの id（`list_sections` で分かる）を入れます。`sync-onenote.sh` が `wrangler.local.jsonc` の `WRITABLE_SECTION_IDS` に入れます。
+書き込み先は、接続後に claude.ai から `set_write_access` で切り替えるのが手軽です（上の「書き込みを許す場所」）。最初から決めておきたいときは、`terraform.tfvars` の `onenote.writable_section_ids` にセクションの id（`list_sections` で分かる）を入れると、`sync-onenote.sh` が `wrangler.local.jsonc` の `WRITABLE_SECTION_IDS` に入れ、初期値になります。
 
 あとから変えるときは、`terraform.tfvars` を直して `terraform apply` → `./scripts/sync-onenote.sh --secrets-only` を実行します。
 
