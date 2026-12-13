@@ -2,6 +2,7 @@
 .env
 .env.*
 .dev.vars
+.envrc
 wrangler.local.jsonc
 *.tfstate
 *.tfstate.*
