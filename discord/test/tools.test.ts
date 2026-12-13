@@ -110,9 +110,10 @@ describe("read_messages", () => {
 });
 
 describe("post_message", () => {
-	it("メンションの通知を止めて投稿し、返信も付けられる", async () => {
+	// 確認フォームの流れは confirm.test.ts で、実際のクライアントとつないで確かめる
+	it("メンションの通知を止めて投稿し、返信も付けられる（POST_CONFIRMATION=off）", async () => {
 		const { server, call } = fakeServer();
-		registerDiscordTools(server, props, config);
+		registerDiscordTools(server, props, { ...config, POST_CONFIRMATION: "off" });
 		const res = await call("post_message", { channelId: "11111", content: "@everyone 今日は脚の日", replyToMessageId: "30000" });
 		expect(res.isError).toBeUndefined();
 		const post = requests.find((r) => r.method === "POST");
@@ -123,9 +124,18 @@ describe("post_message", () => {
 		});
 	});
 
-	it("許可していないチャンネルには投稿しない", async () => {
+	it("確認フォームを出せないクライアントからは、既定では投稿しない", async () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, config);
+		const res = await call("post_message", { channelId: "11111", content: "x" });
+		expect(res.isError).toBe(true);
+		expect(res.content[0].text).toContain("確認フォームを出せない");
+		expect(requests.some((r) => r.method === "POST")).toBe(false);
+	});
+
+	it("許可していないチャンネルには投稿しない", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, { ...config, POST_CONFIRMATION: "off" });
 		const res = await call("post_message", { channelId: "22222", content: "x" });
 		expect(res.isError).toBe(true);
 		expect(requests.some((r) => r.method === "POST")).toBe(false);

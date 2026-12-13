@@ -20,7 +20,10 @@
     "ALLOWED_GUILD_IDS": "",
     // 読み書きを許すチャンネルの id（スレッドは親チャンネルを入れれば対象になる）
     // どちらも空なら、何も読めず投稿もできない。本番の値は wrangler.local.jsonc に入る
-    "ALLOWED_CHANNEL_IDS": ""
+    "ALLOWED_CHANNEL_IDS": "",
+    // 投稿の前に claude.ai に確認フォームを出してもらう。確認フォームを出せないクライアントからは投稿しない。
+    // "off" にすると確認なしで投稿する（おすすめしない）
+    "POST_CONFIRMATION": "require"
   },
   /**
    * シークレット（wrangler secret put で設定）:
