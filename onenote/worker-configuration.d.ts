@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	MCP_RESOURCE: string;
 	MS_TENANT: string;
 	WRITABLE_SECTION_IDS: string;
+	WRITE_CONFIRMATION: string;
 	MS_CLIENT_ID: string;
 	MS_CLIENT_SECRET: string;
 	COOKIE_ENCRYPTION_KEY: string;

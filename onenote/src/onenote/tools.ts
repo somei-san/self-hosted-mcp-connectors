@@ -14,6 +14,7 @@ import {
 	listSections,
 	patchPage,
 } from "./graph";
+import { confirmWithUser, parseConfirmMode } from "./confirm";
 import { htmlToText } from "./html-to-text";
 import {
 	type Change,
@@ -29,7 +30,11 @@ import {
 export type ToolConfig = {
 	WRITABLE_SECTION_IDS?: string;
 	COOKIE_ENCRYPTION_KEY: string;
+	/** "require"（既定）か "token"。confirm.ts を参照 */
+	WRITE_CONFIRMATION?: string;
 };
+
+const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
 
 const changeSchema = z.discriminatedUnion("action", [
 	z.object({
@@ -70,6 +75,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 	server.registerTool(
 		"list_notebooks",
 		{
+			annotations: READ_ONLY,
 			description: "List the user's OneNote notebooks (id, name, last modified).",
 			inputSchema: z.object({}),
 		},
@@ -79,6 +85,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 	server.registerTool(
 		"list_sections",
 		{
+			annotations: READ_ONLY,
 			description:
 				"List OneNote sections. Pass notebookId to limit to one notebook; omit it to list every section with its parent notebook.",
 			inputSchema: z.object({
@@ -91,6 +98,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 	server.registerTool(
 		"list_pages",
 		{
+			annotations: READ_ONLY,
 			description: "List pages in a OneNote section, newest first (id, title, created, last modified).",
 			inputSchema: z.object({
 				sectionId: z.string().describe("Section id from list_sections"),
@@ -102,6 +110,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 	server.registerTool(
 		"get_page",
 		{
+			annotations: READ_ONLY,
 			description:
 				"Read one OneNote page. format 'text' (default) returns a readable plain-text rendering; 'html' returns the raw OneNote HTML including data-id attributes.",
 			inputSchema: z.object({
@@ -140,6 +149,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 	server.registerTool(
 		"preview_page_update",
 		{
+			annotations: READ_ONLY,
 			description:
 				"Preview edits to a OneNote page without writing. Only pages in the configured writable sections can be edited. " +
 				"Allowed: append (to end of page or into a div/ul/ol) and replace (one element by its id). No deletes, no tables, no images. " +
@@ -162,16 +172,21 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 				);
 				return text(
 					`ページ「${meta.title}」への変更プレビュー（まだ書き込んでいません）\n\n${formatPreview(planned)}\n\n` +
+						titleWarning(meta.title, changes as Change[]) +
 						`confirmToken: ${confirmToken}\n（15分以内に、同じ内容で apply_page_update を呼ぶと反映されます）`,
 				);
 			}),
 	);
 
+	const confirmMode = parseConfirmMode(config.WRITE_CONFIRMATION);
+
 	server.registerTool(
 		"apply_page_update",
 		{
+			annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
 			description:
 				"Apply edits previously shown by preview_page_update. pageId and changes must be identical to the preview, and confirmToken must come from it. " +
+				"The server then asks the user to confirm in a form; nothing is written unless they choose to write. " +
 				"Fails if the page changed since the preview.",
 			inputSchema: z.object({
 				pageId: z.string(),
@@ -179,7 +194,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 				confirmToken: z.string(),
 			}),
 		},
-		async ({ pageId, changes, confirmToken }) =>
+		async ({ pageId, changes, confirmToken }, ctx) =>
 			run(async () => {
 				const { meta, html } = await loadWritablePage(pageId);
 				const verified = await verifyPreview(
@@ -191,9 +206,32 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 				);
 				if (!verified.ok) throw new Error(verified.reason);
 				// プレビュー時と同じ検証をもう一度かけてから書く
-				planChanges(html, changes as Change[]);
+				const planned = planChanges(html, changes as Change[]);
+
+				const confirm = confirmWithUser(
+					ctx,
+					`OneNote のページ「${meta.title || "（タイトルなし）"}」（${meta.parentSection?.displayName ?? "?"}）に次の変更を書き込みます。\n\n` +
+						formatPreview(planned) +
+						(titleWarning(meta.title, changes as Change[]) ? `\n\n${titleWarning(meta.title, changes as Change[]).trim()}` : ""),
+				);
+				if (confirm.kind === "ask") return confirm.result;
+				if (confirm.kind === "rejected") return text(`書き込みませんでした。${confirm.reason}`);
+				if (confirm.kind === "unsupported" && confirmMode === "require") {
+					throw new Error(
+						"このクライアントは書き込み前の確認フォームを出せないため、書き込みませんでした。" +
+							"（Worker の変数 WRITE_CONFIRMATION を token にすると、確認トークンだけで書き込めます）",
+					);
+				}
+
 				await patchPage(token(), pageId, toPatchCommands(changes as Change[]));
 				return text(`ページ「${meta.title}」を更新しました（${changes.length}件）。`);
 			}),
 	);
+}
+
+/** タイトルが空のページの末尾に追記すると、OneNote がその内容をタイトルにすることがある（#26） */
+function titleWarning(title: string | undefined, changes: Change[]): string {
+	if (title?.trim()) return "";
+	if (!changes.some((c) => c.action === "append" && !c.targetId)) return "";
+	return "注意：このページはタイトルが空です。末尾への追記は、OneNote がページのタイトルとしても使うことがあります。\n\n";
 }

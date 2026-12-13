@@ -230,7 +230,7 @@ claude.ai の新しいチャットでコネクタを有効にして、次のよ�
 2. 「〇〇ノートブックのセクションを id 付きで見せて」→ `list_sections` の結果から、書き込みたいセクションの id を控えます。
 3. 書き込みも使う場合は、その id を `terraform.tfvars` の `writable_section_ids` に入れて、`terraform apply` → `./scripts/sync-onenote.sh` を実行します。
 4. claude.ai でコネクタを一度オフ・オンするか新しいチャットにすると、`preview_page_update` と `apply_page_update` が出てきます。
-5. 「〇〇ページの末尾に『テスト』と追記して」と頼み、プレビュー（変更前・変更後）が出ること、同意したあとに OneNote に反映されることを確かめます。
+5. 「〇〇ページの末尾に『テスト』と追記して」と頼み、プレビュー（変更前・変更後）が出ること、確認フォームで「書き込む」を選んだあとに OneNote に反映されることを確かめます。
 
 ローカルで試したい場合は、`onenote/.dev.vars.example` を `onenote/.dev.vars` にコピーして値を入れ、`cd onenote && npm run dev` と `npx @modelcontextprotocol/inspector`（URL に `http://localhost:8788/mcp`）で確かめられます。
 
@@ -249,6 +249,7 @@ claude.ai の新しいチャットでコネクタを有効にして、次のよ�
 | 書き込みツールが出てこない | `writable_section_ids` が空、または同期スクリプトを実行していない。設定後は claude.ai 側でコネクタを入れ直すか新しいチャットにする |
 | 「このページのセクションは書き込み対象ではありません」 | 書き込みたいページのセクション id が `writable_section_ids` に無い |
 | 「表・画像・スクリプトなどを含むHTMLは書き込めません」 | 仕様です（[architecture.md](architecture.md#書き込みの安全策)）。表で管理している部分は、箇条書きか段落にしておく |
+| 「このクライアントは書き込み前の確認フォームを出せないため…」 | 使っているクライアントが MCP の確認フォーム（elicitation）に対応していない。claude.ai のウェブ・デスクトップ・モバイルのチャットは対応。どうしても使うなら `onenote/wrangler.local.jsonc` の `WRITE_CONFIRMATION` を `token` にして `npm run deploy`（確認トークンだけで書ける＝モデルの判断で書けるようになる） |
 | 「確認トークン…」で書き込みが断られる | プレビューから15分過ぎた、内容を変えた、またはその間にページが別で更新された。もう一度プレビューからやり直す |
 | `wrangler deploy` で `Authentication error [code: 10000]` | wrangler が Terraform 用の `CLOUDFLARE_API_TOKEN`（KV の権限だけ）を使っている。同期スクリプトは自動で外すが、手で wrangler を打つときは `env -u CLOUDFLARE_API_TOKEN npx wrangler ...` か、トークンの読み込みが効かない onenote/ で実行する |
 | `terraform apply` で Cloudflare の権限エラー | API トークンに Workers KV Storage / Edit が無い、または `CLOUDFLARE_API_TOKEN` を設定していない |

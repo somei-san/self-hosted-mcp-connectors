@@ -21,7 +21,11 @@
     "MS_TENANT": "consumers",
     // 書き込みを許すセクションのid（list_sections で分かる）をカンマ区切りで。
     // 空のままだと書き込みツールは出てこない（読み取りだけ）。本番の値は wrangler.local.jsonc に入る
-    "WRITABLE_SECTION_IDS": ""
+    "WRITABLE_SECTION_IDS": "",
+    // 書き込みの前に人の確認（claude.ai の確認フォーム）を必須にするか。
+    // "require"（既定）：確認フォームを出せないクライアントからは書き込まない
+    // "token"：確認トークンだけで書き込む（確認フォームに対応していないクライアント用）
+    "WRITE_CONFIRMATION": "require"
   },
   /**
    * シークレット（wrangler secret put で設定）:
