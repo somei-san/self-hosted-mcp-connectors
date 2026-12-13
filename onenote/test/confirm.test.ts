@@ -15,15 +15,17 @@ const PAGE = "0-PAGE!2";
 const props = { user: { id: "u", email: "you@example.com" }, upstream: { accessToken: "t" } } as unknown as Props;
 
 let patches: unknown[] = [];
+let pageHtml = PAGE_HTML;
 
 beforeEach(() => {
 	patches = [];
+	pageHtml = PAGE_HTML;
 	vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 		if (init?.method === "PATCH") {
 			patches.push(JSON.parse(String(init.body)));
 			return new Response(null, { status: 204 });
 		}
-		if (url.includes("/content")) return new Response(PAGE_HTML);
+		if (url.includes("/content")) return new Response(pageHtml);
 		return Response.json({
 			id: PAGE,
 			title: "週の予定",
@@ -66,13 +68,14 @@ async function connect(opts: { mode?: string; modern: boolean; elicit?: (msg: st
 	return { client, asked };
 }
 
-const changes = [{ action: "append", html: "<p>テスト書き込み</p>" }];
+const defaultChanges = [{ action: "append", html: "<p>テスト書き込み</p>" }];
 
-async function previewThenApply(client: Client) {
+async function previewThenApply(client: Client, changes: unknown[] = defaultChanges, beforeApply?: () => void) {
 	const preview = await client.callTool({ name: "preview_page_update", arguments: { pageId: PAGE, changes } });
 	const text = (preview.content as { text: string }[])[0].text;
 	const confirmToken = /confirmToken: (\S+)/.exec(text)?.[1];
 	expect(confirmToken).toBeTruthy();
+	beforeApply?.();
 	const result = await client.callTool({
 		name: "apply_page_update",
 		arguments: { pageId: PAGE, changes, confirmToken },
@@ -136,5 +139,41 @@ describe("apply_page_update の人の確認", () => {
 		expect(byName.preview_page_update?.readOnlyHint).toBe(true);
 		expect(byName.apply_page_update?.destructiveHint).toBe(true);
 		expect(byName.apply_page_update?.readOnlyHint).toBe(false);
+	});
+});
+
+describe("挿入とタイトル", () => {
+	const accept = () => ({ action: "accept" as const, content: { decision: "書き込む" } });
+
+	it("位置を省いた挿入も、プレビューと同じ内容で書き込める（既定は後ろ）", async () => {
+		const { client, asked } = await connect({ modern: true, elicit: accept });
+		const r = await previewThenApply(client, [{ action: "insert", targetId: "li:{aaa}{5}", html: "<li>バナナ</li>" }]);
+		expect(r.text).toContain("更新しました");
+		expect(asked[0]).toContain("挿入（li:{aaa}{5} の後）");
+		expect(patches).toEqual([[{ target: "li:{aaa}{5}", action: "insert", position: "after", content: "<li>バナナ</li>" }]]);
+	});
+
+	it("タイトルが空のページでは注意を出し、set_title でタイトルを付けられる", async () => {
+		pageHtml = PAGE_HTML.replace("<title>週の予定</title>", "<title></title>");
+		const { client, asked } = await connect({ modern: true, elicit: accept });
+		const preview = await client.callTool({
+			name: "preview_page_update",
+			arguments: { pageId: PAGE, changes: defaultChanges },
+		});
+		expect((preview.content as { text: string }[])[0].text).toContain("set_title");
+		const r = await previewThenApply(client, [{ action: "set_title", title: "週の予定" }]);
+		expect(r.text).toContain("更新しました");
+		expect(asked[0]).toContain("タイトルなし");
+		expect(patches).toEqual([[{ target: "title", action: "replace", content: "週の予定" }]]);
+	});
+
+	it("最終更新日時が同じでも、プレビュー後に本文が変わったら書き込まない", async () => {
+		const { client } = await connect({ modern: true, elicit: accept });
+		const r = await previewThenApply(client, defaultChanges, () => {
+			pageHtml = PAGE_HTML.replace("3個", "4個");
+		});
+		expect(r.isError).toBe(true);
+		expect(r.text).toContain("プレビューからやり直して");
+		expect(patches).toHaveLength(0);
 	});
 });

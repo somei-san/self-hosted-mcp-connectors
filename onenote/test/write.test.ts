@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	type Change,
 	formatPreview,
+	pageTitleFromHtml,
+	pageVersion,
 	parseWritableSections,
 	planChanges,
 	signPreview,
@@ -29,6 +31,41 @@ describe("planChanges", () => {
 		expect(() =>
 			planChanges(PAGE_HTML, [{ action: "append", targetId: "ul:{aaa}{4}", html: "<li>腕立て</li>" }]),
 		).not.toThrow();
+	});
+
+	it("段落・項目の前後への挿入と、div・リストの先頭への追加を受け付ける", () => {
+		const planned = planChanges(PAGE_HTML, [
+			{ action: "insert", targetId: "p:{aaa}{3}", position: "before", html: "<p>ウォームアップ</p>" },
+			{ action: "insert", targetId: "li:{aaa}{5}", html: "<li>バナナ</li>" },
+			{ action: "prepend", targetId: "ul:{aaa}{4}", html: "<li>水</li>" },
+			{ action: "prepend", targetId: "div:{aaa}{1}", html: "<p>今週のメモ</p>" },
+		]);
+		const preview = formatPreview(planned);
+		expect(preview).toContain("挿入（p:{aaa}{3} の前）");
+		expect(preview).toContain("基準: 準備 5分");
+		expect(preview).toContain("挿入（li:{aaa}{5} の後）");
+		expect(preview).toContain("先頭に追加（ul:{aaa}{4}）");
+	});
+
+	it("タイトルの設定を受け付け、前後を出す", () => {
+		const planned = planChanges(PAGE_HTML, [{ action: "set_title", title: " 来週の予定 " }]);
+		expect(formatPreview(planned)).toContain("- 前: 週の予定");
+		expect(formatPreview(planned)).toContain("+ 後: 来週の予定");
+		const untitled = PAGE_HTML.replace("<title>週の予定</title>", "<title></title>");
+		expect(planChanges(untitled, [{ action: "set_title", title: "x" }])[0].before).toBe("(タイトルなし)");
+	});
+
+	it.each<[string, Change, RegExp]>([
+		["表の中への挿入", { action: "insert", targetId: "p:{aaa}{10}", html: "<p>x</p>" }, /表の中/],
+		["div の前後への挿入", { action: "insert", targetId: "div:{aaa}{11}", html: "<p>x</p>" }, /div の前後/],
+		["項目の隣に段落", { action: "insert", targetId: "li:{aaa}{5}", html: "<p>x</p>" }, /<li>/],
+		["段落の隣に項目", { action: "insert", targetId: "p:{aaa}{3}", html: "<li>x</li>" }, /<li>/],
+		["段落の先頭へ追加", { action: "prepend", targetId: "p:{aaa}{3}", html: "<p>x</p>" }, /先頭には入れられません/],
+		["空のタイトル", { action: "set_title", title: "  " }, /消す/],
+		["HTMLのタイトル", { action: "set_title", title: "<b>x</b>" }, /1行の文字/],
+		["改行のあるタイトル", { action: "set_title", title: "a\nb" }, /1行の文字/],
+	])("断る: %s", (_name, change, message) => {
+		expect(() => planChanges(PAGE_HTML, [change])).toThrow(message);
 	});
 
 	it.each<[string, Change, RegExp]>([
@@ -63,6 +100,36 @@ describe("toPatchCommands", () => {
 			{ target: "p:{aaa}{3}", action: "replace", content: "<p>b</p>" },
 		]);
 	});
+
+	it("挿入・先頭への追加・タイトルを Graph の形にする", () => {
+		expect(
+			toPatchCommands([
+				{ action: "insert", targetId: "p:{aaa}{3}", position: "before", html: "<p>a</p>" },
+				{ action: "insert", targetId: "p:{aaa}{3}", html: "<p>b</p>" },
+				{ action: "prepend", targetId: "ul:{aaa}{4}", html: "<li>c</li>" },
+				{ action: "set_title", title: " d " },
+			]),
+		).toEqual([
+			{ target: "p:{aaa}{3}", action: "insert", position: "before", content: "<p>a</p>" },
+			{ target: "p:{aaa}{3}", action: "insert", position: "after", content: "<p>b</p>" },
+			{ target: "ul:{aaa}{4}", action: "prepend", content: "<li>c</li>" },
+			{ target: "title", action: "replace", content: "d" },
+		]);
+	});
+});
+
+describe("ページのタイトルと版", () => {
+	it("HTML の <title> を本当のタイトルとして読む", () => {
+		expect(pageTitleFromHtml(PAGE_HTML)).toBe("週の予定");
+		expect(pageTitleFromHtml("<html><head><title></title></head></html>")).toBe("");
+		expect(pageTitleFromHtml("<title>A &amp; B</title>")).toBe("A & B");
+	});
+
+	it("更新日時が同じでも、本文が変われば版が変わる", async () => {
+		const a = await pageVersion("2026-12-13T00:00:00Z", PAGE_HTML);
+		expect(await pageVersion("2026-12-13T00:00:00Z", PAGE_HTML)).toBe(a);
+		expect(await pageVersion("2026-12-13T00:00:00Z", PAGE_HTML.replace("3個", "4個"))).not.toBe(a);
+	});
 });
 
 describe("確認トークン", () => {
@@ -73,6 +140,14 @@ describe("確認トークン", () => {
 	it("同じ内容なら通る", async () => {
 		const t = await signPreview(key, "page1", changes, "2026-12-12T00:00:00Z", now);
 		expect(await verifyPreview(key, t, "page1", changes, "2026-12-12T00:00:00Z", now + 60)).toEqual({ ok: true });
+	});
+
+	it("挿入の位置が違うと断る", async () => {
+		const after: Change[] = [{ action: "insert", targetId: "p:1", position: "after", html: "<p>a</p>" }];
+		const before: Change[] = [{ action: "insert", targetId: "p:1", position: "before", html: "<p>a</p>" }];
+		const t = await signPreview(key, "page1", after, "v", now);
+		expect((await verifyPreview(key, t, "page1", after, "v", now)).ok).toBe(true);
+		expect((await verifyPreview(key, t, "page1", before, "v", now)).ok).toBe(false);
 	});
 
 	it("中身・ページ・更新日時・鍵が違うと断る", async () => {

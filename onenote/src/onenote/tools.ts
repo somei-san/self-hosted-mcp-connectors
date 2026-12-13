@@ -30,6 +30,8 @@ import {
 import {
 	type Change,
 	formatPreview,
+	pageTitleFromHtml,
+	pageVersion,
 	planChanges,
 	signPreview,
 	toPatchCommands,
@@ -57,6 +59,25 @@ const changeSchema = z.discriminatedUnion("action", [
 			.string()
 			.optional()
 			.describe("id of a div/ul/ol to append into (from get_page html). Omit to append at the end of the page."),
+	}),
+	z.object({
+		action: z.literal("prepend"),
+		html: z.string().describe("HTML to add as the first child, e.g. <p>...</p> or <li>...</li> for a list"),
+		targetId: z.string().describe("id of a div/ul/ol to add into, at its start (from get_page html)"),
+	}),
+	z.object({
+		action: z.literal("insert"),
+		html: z
+			.string()
+			.describe("HTML to insert as a sibling, e.g. <p>...</p>; use <li>...</li> when the target is a list item"),
+		targetId: z
+			.string()
+			.describe("id of the element (paragraph, heading, list item, list) to insert next to (from get_page html)"),
+		position: z.enum(["before", "after"]).default("after").describe("Insert before or after the target"),
+	}),
+	z.object({
+		action: z.literal("set_title"),
+		title: z.string().describe("New page title (plain text, one line)"),
 	}),
 	z.object({
 		action: z.literal("replace"),
@@ -137,8 +158,9 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 					getPageMeta(token(), pageId),
 					getPageHtml(token(), pageId),
 				]);
+				const title = pageTitleFromHtml(html);
 				const header =
-					`# ${meta.title}\n` +
+					`# ${title || "（タイトルなし）"}\n` +
 					`section: ${meta.parentSection?.displayName ?? "?"} / last modified: ${meta.lastModifiedDateTime ?? "?"}\n\n`;
 				return text(header + (format === "html" ? html : htmlToText(html)));
 			}),
@@ -249,7 +271,8 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 			annotations: READ_ONLY,
 			description:
 				"Preview edits to a OneNote page without writing. Only pages in writable notebooks/sections can be edited (see get_write_access). " +
-				"Allowed: append (to end of page or into a div/ul/ol) and replace (one element by its id). No deletes, no tables, no images. " +
+				"Allowed: append (to end of page or end of a div/ul/ol), prepend (start of a div/ul/ol), insert (before/after a paragraph, heading or list item), " +
+				"replace (one element by its id) and set_title. No deletes, no moves, no tables, no images. " +
 				"Returns a before/after preview and a confirmToken. Show the preview to the user, and only after they agree call apply_page_update " +
 				"with exactly the same pageId and changes plus the confirmToken.",
 			inputSchema: z.object({
@@ -265,11 +288,11 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 					config.COOKIE_ENCRYPTION_KEY,
 					pageId,
 					changes as Change[],
-					meta.lastModifiedDateTime ?? "",
+					await pageVersion(meta.lastModifiedDateTime, html),
 				);
 				return text(
-					`ページ「${meta.title}」への変更プレビュー（まだ書き込んでいません）\n\n${formatPreview(planned)}\n\n` +
-						titleWarning(meta.title, changes as Change[]) +
+					`ページ「${pageLabel(html, meta.title)}」への変更プレビュー（まだ書き込んでいません）\n\n${formatPreview(planned)}\n\n` +
+						titleWarning(html, changes as Change[]) +
 						`confirmToken: ${confirmToken}\n（15分以内に、同じ内容で apply_page_update を呼ぶと反映されます）`,
 				);
 			}),
@@ -299,7 +322,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 					confirmToken,
 					pageId,
 					changes as Change[],
-					meta.lastModifiedDateTime ?? "",
+					await pageVersion(meta.lastModifiedDateTime, html),
 				);
 				if (!verified.ok) throw new Error(verified.reason);
 				// プレビュー時と同じ検証をもう一度かけてから書く
@@ -307,9 +330,9 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 
 				const confirm = confirmWithUser(
 					ctx,
-					`OneNote のページ「${meta.title || "（タイトルなし）"}」（${meta.parentSection?.displayName ?? "?"}）に次の変更を書き込みます。\n\n` +
+					`OneNote のページ「${pageLabel(html, meta.title)}」（${meta.parentSection?.displayName ?? "?"}）に次の変更を書き込みます。\n\n` +
 						formatPreview(planned) +
-						(titleWarning(meta.title, changes as Change[]) ? `\n\n${titleWarning(meta.title, changes as Change[]).trim()}` : ""),
+						(titleWarning(html, changes as Change[]) ? `\n\n${titleWarning(html, changes as Change[]).trim()}` : ""),
 					{ question: "この内容で OneNote に書き込みますか", approve: "書き込む" },
 				);
 				if (confirm.kind === "ask") return confirm.result;
@@ -322,14 +345,27 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 				}
 
 				await patchPage(token(), pageId, toPatchCommands(changes as Change[]));
-				return text(`ページ「${meta.title}」を更新しました（${changes.length}件）。`);
+				return text(`ページ「${pageLabel(html, meta.title)}」を更新しました（${changes.length}件）。`);
 			}),
 	);
 }
 
-/** タイトルが空のページの末尾に追記すると、OneNote がその内容をタイトルにすることがある（#26） */
-function titleWarning(title: string | undefined, changes: Change[]): string {
-	if (title?.trim()) return "";
-	if (!changes.some((c) => c.action === "append" && !c.targetId)) return "";
-	return "注意：このページはタイトルが空です。末尾への追記は、OneNote がページのタイトルとしても使うことがあります。\n\n";
+/** 確認やプレビューに出すページ名。タイトルが空なら、一覧に出る名前（本文の先頭の行）を添える */
+function pageLabel(html: string, listedTitle: string | undefined): string {
+	const title = pageTitleFromHtml(html);
+	if (title) return title;
+	return listedTitle?.trim() ? `（タイトルなし。一覧では「${listedTitle.trim()}」と表示）` : "（タイトルなし）";
+}
+
+/**
+ * タイトルが空のページは、Graph の一覧や OneNote アプリで本文の先頭の行がタイトルのように表示される。
+ * 本当のタイトル（HTML の <title>）は空のままなので、タイトルを付けたいなら set_title を使うよう促す（#26）
+ */
+function titleWarning(html: string, changes: Change[]): string {
+	if (pageTitleFromHtml(html)) return "";
+	if (changes.some((c) => c.action === "set_title")) return "";
+	return (
+		"注意：このページはタイトルが空です。タイトルが空のページは、本文の先頭の行がタイトルのように一覧に表示されます" +
+		"（本当のタイトルは空のまま）。タイトルを付けるなら、変更に set_title を加えてください。\n\n"
+	);
 }
