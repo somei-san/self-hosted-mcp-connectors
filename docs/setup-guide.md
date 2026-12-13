@@ -146,19 +146,37 @@ terraform plan     # 作られるもの（KV、アプリ登録、シークレッ
 terraform apply    # yes と入力
 ```
 
-### トークンを毎回入力しない（任意、macOS）
+### トークンを毎回入力しない（任意）
 
-`CLOUDFLARE_API_TOKEN` を毎回 export するのが面倒なら、トークンをキーチェーンに入れて [direnv](https://direnv.net/) で読み込むと、`infra/` に入ったときだけ自動で設定されます。トークンをファイルに平文で置かずに済みます。
+Terraform が見るのは環境変数 `CLOUDFLARE_API_TOKEN` だけです。どう設定するかは自由なので、使いやすい方法を選んでください。`infra/` に入ったときだけ自動で設定したいなら [direnv](https://direnv.net/) が便利です（macOS・Linux・WSL で使えます）。`.env` と `.envrc` は `.gitignore` 済みです。
+
+**例1：`.env` に書いて direnv で読む（OS 共通）**
 
 ```sh
-brew install direnv
-echo 'eval "$(direnv hook zsh)"' >> ~/.zshrc   # bash なら direnv hook bash。シェルを開き直す
-security add-generic-password -a "$USER" -s cloudflare-api-token -w   # プロンプトにトークンを貼る
-echo 'export CLOUDFLARE_API_TOKEN=$(security find-generic-password -s cloudflare-api-token -w)' > .envrc   # infra/ で
+# infra/ で
+echo 'CLOUDFLARE_API_TOKEN=<トークン>' > .env
+echo 'dotenv' > .envrc
 direnv allow
 ```
 
-`.envrc` は `.gitignore` 済みです。トークンを作り直したときは `security add-generic-password -U -a "$USER" -s cloudflare-api-token -w` で上書きします。
+トークンがファイルに平文で残るので、ディスクの暗号化などは各自で。
+
+**例2：パスワードマネージャーから読む（例：1Password CLI）**
+
+```sh
+# infra/.envrc
+export CLOUDFLARE_API_TOKEN=$(op read "op://Private/Cloudflare API token/credential")
+```
+
+**例3：macOS のキーチェーンから読む**
+
+```sh
+security add-generic-password -a "$USER" -s cloudflare-api-token -w   # プロンプトにトークンを貼る
+# infra/.envrc
+export CLOUDFLARE_API_TOKEN=$(security find-generic-password -s cloudflare-api-token -w)
+```
+
+direnv を使わない場合は、上の `export` を毎回実行するか、シェルの起動ファイルに書いてください。
 
 `terraform.tfstate` には **クライアントシークレットと Cookie 用の鍵が平文で入ります**。コミットしたり人に渡したりしないでください（`.gitignore` 済み）。
 
