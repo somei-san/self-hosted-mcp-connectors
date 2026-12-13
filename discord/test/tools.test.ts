@@ -29,7 +29,7 @@ const config: ToolConfig = { DISCORD_BOT_TOKEN: "BOT", ALLOWED_CHANNEL_IDS: "111
 
 /** Discord API の代役 */
 const channels: Record<string, object> = {
-	"11111": { id: "11111", type: 0, guild_id: "90000", name: "筋トレ", position: 1 },
+	"11111": { id: "11111", type: 0, guild_id: "90000", name: "予定", position: 1 },
 	"22222": { id: "22222", type: 0, guild_id: "90000", name: "雑談", position: 0 },
 };
 
@@ -69,7 +69,7 @@ describe("list_channels", () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, config);
 		const res = await call("list_channels", {});
-		expect(JSON.parse(res.content[0].text)).toEqual([{ server: "マイサーバー", id: "11111", name: "筋トレ" }]);
+		expect(JSON.parse(res.content[0].text)).toEqual([{ server: "マイサーバー", id: "11111", name: "予定" }]);
 		expect(requests.every((r) => r.auth === "Bot BOT")).toBe(true);
 	});
 
@@ -77,7 +77,7 @@ describe("list_channels", () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, { DISCORD_BOT_TOKEN: "BOT", ALLOWED_GUILD_IDS: "90000" });
 		const res = await call("list_channels", {});
-		expect(JSON.parse(res.content[0].text).map((c: { name: string }) => c.name)).toEqual(["雑談", "筋トレ"]);
+		expect(JSON.parse(res.content[0].text).map((c: { name: string }) => c.name)).toEqual(["雑談", "予定"]);
 	});
 
 	it("何も許可していなければ断る", async () => {

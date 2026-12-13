@@ -7,7 +7,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 
 | フォルダ | 対象 | 状態 |
 | --- | --- | --- |
-| [onenote/](onenote/README.md) | OneNote（筋トレメニュー） | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
+| [onenote/](onenote/README.md) | OneNote | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
 | [google-tasks/](google-tasks/README.md) | Google ToDo（Google Tasks） | 一覧・追加・更新・完了（削除なし）を実装済み。実ログインは未検証（Google の OAuth クライアント作成待ち） |
 | [discord/](discord/README.md) | Discord | 許可したサーバー・チャンネルのメッセージの読み取りと投稿（Bot 方式）を実装済み。用途は仮置き。実環境は未検証 |
 
@@ -55,8 +55,8 @@ GitHub Actions（`.github/workflows/ci.yml`）で、全ワークスペース（p
 
 ## 目的と対象外
 
-- OneNote で管理している筋トレメニュー（計画）を、Claude から読んだり数字を書き換えたりできるようにする
-- 筋トレの記録（実績）は自作の iOS アプリで管理しているので対象外
+- 自分の OneNote・Google ToDo リスト・Discord などを、claude.ai（スマホ含む）から読み書きできるようにする
+- 自分専用に動かす前提（許可したアカウントだけが使える）。多人数向けの公開サービスは対象外
 
 ## ドキュメント
 

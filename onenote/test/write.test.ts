@@ -13,15 +13,15 @@ import { PAGE_HTML } from "./fixtures";
 describe("planChanges", () => {
 	it("段落の置き換えとページ末尾への追記を受け付ける", () => {
 		const changes: Change[] = [
-			{ action: "replace", targetId: "li:{aaa}{5}", html: "<li>ベンチプレス 62.5kg × 10 × 3</li>" },
+			{ action: "replace", targetId: "li:{aaa}{5}", html: "<li>りんご 5個 × 120円</li>" },
 			{ action: "append", html: "<p>次回はインクライン</p>" },
 		];
 		const planned = planChanges(PAGE_HTML, changes);
-		expect(planned[0].before).toContain("60kg");
-		expect(planned[0].after).toContain("62.5kg");
+		expect(planned[0].before).toContain("3個");
+		expect(planned[0].after).toContain("5個");
 		const preview = formatPreview(planned);
 		expect(preview).toContain("- 前:");
-		expect(preview).toContain("+ 後: - ベンチプレス 62.5kg");
+		expect(preview).toContain("+ 後: - りんご 5個");
 		expect(preview).toContain("追記（ページ末尾）");
 	});
 
