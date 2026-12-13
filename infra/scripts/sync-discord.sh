@@ -12,6 +12,10 @@
 #   --secrets-only  1・2を飛ばしてシークレットだけ入れ直す（ALLOWED_USERS を変えたときなど）
 set -euo pipefail
 
+# CLOUDFLARE_API_TOKEN は Terraform 用（KV の権限だけ）。wrangler がそれを拾うと Worker をデプロイできないので、
+# wrangler は `npx wrangler login` のログインで動かす。wrangler にもトークンを使いたいときは WRANGLER_API_TOKEN に入れる
+if [[ -n "${WRANGLER_API_TOKEN:-}" ]]; then export CLOUDFLARE_API_TOKEN="$WRANGLER_API_TOKEN"; else unset CLOUDFLARE_API_TOKEN; fi
+
 INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORKER_DIR="$INFRA_DIR/../discord"
 LOCAL_CONFIG="wrangler.local.jsonc"

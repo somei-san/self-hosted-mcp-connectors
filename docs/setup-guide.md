@@ -150,6 +150,14 @@ terraform apply    # yes と入力
 
 Terraform が見るのは環境変数 `CLOUDFLARE_API_TOKEN` だけです。どう設定するかは自由なので、使いやすい方法を選んでください。`infra/` に入ったときだけ自動で設定したいなら [direnv](https://direnv.net/) が便利です（macOS・Linux・WSL で使えます）。`.env` と `.envrc` は `.gitignore` 済みです。
 
+direnv を初めて使うときは、入れたうえでシェルにフックを登録します（これが無いと `.envrc` が読まれません）。
+
+```sh
+brew install direnv                              # Linux はディストリのパッケージで
+echo 'eval "$(direnv hook zsh)"' >> ~/.zshrc     # bash なら ~/.bashrc に direnv hook bash
+exec $SHELL                                      # シェルを開き直す
+```
+
 **例1：`.env` に書いて direnv で読む（OS 共通）**
 
 ```sh
@@ -242,6 +250,7 @@ claude.ai の新しいチャットでコネクタを有効にして、次のよ�
 | 「このページのセクションは書き込み対象ではありません」 | 書き込みたいページのセクション id が `writable_section_ids` に無い |
 | 「表・画像・スクリプトなどを含むHTMLは書き込めません」 | 仕様です（[architecture.md](architecture.md#書き込みの安全策)）。表で管理している部分は、箇条書きか段落にしておく |
 | 「確認トークン…」で書き込みが断られる | プレビューから15分過ぎた、内容を変えた、またはその間にページが別で更新された。もう一度プレビューからやり直す |
+| `wrangler deploy` で `Authentication error [code: 10000]` | wrangler が Terraform 用の `CLOUDFLARE_API_TOKEN`（KV の権限だけ）を使っている。同期スクリプトは自動で外すが、手で wrangler を打つときは `env -u CLOUDFLARE_API_TOKEN npx wrangler ...` か、トークンの読み込みが効かない onenote/ で実行する |
 | `terraform apply` で Cloudflare の権限エラー | API トークンに Workers KV Storage / Edit が無い、または `CLOUDFLARE_API_TOKEN` を設定していない |
 | `terraform apply` で Azure の権限エラー | `az login` のテナントが `azure_tenant_id` と違う。`az login --allow-no-subscriptions --tenant <テナントID>` でやり直す |
 
