@@ -150,6 +150,14 @@ terraform apply    # yes と入力
 
 Terraform が見るのは環境変数 `CLOUDFLARE_API_TOKEN` だけです。どう設定するかは自由なので、使いやすい方法を選んでください。`infra/` に入ったときだけ自動で設定したいなら [direnv](https://direnv.net/) が便利です（macOS・Linux・WSL で使えます）。`.env` と `.envrc` は `.gitignore` 済みです。
 
+direnv を初めて使うときは、入れたうえでシェルにフックを登録します（これが無いと `.envrc` が読まれません）。
+
+```sh
+brew install direnv                              # Linux はディストリのパッケージで
+echo 'eval "$(direnv hook zsh)"' >> ~/.zshrc     # bash なら ~/.bashrc に direnv hook bash
+exec $SHELL                                      # シェルを開き直す
+```
+
 **例1：`.env` に書いて direnv で読む（OS 共通）**
 
 ```sh
