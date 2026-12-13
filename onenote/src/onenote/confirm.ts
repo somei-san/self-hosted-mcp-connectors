@@ -14,9 +14,11 @@ export const APPROVE = "書き込む";
 export const REJECT = "やめる";
 
 // 真偽値は required の扱いがクライアントで揺れるので、選択肢にする
-const decisionSchema = z.object({
-	decision: z.enum([APPROVE, REJECT]).describe("この内容で OneNote に書き込みますか"),
-});
+const decisionSchema = (question: string, approve: string, reject: string) =>
+	z.object({ decision: z.enum([approve, reject]).describe(question) });
+
+/** 確認フォームの中身（既定はページへの書き込みの確認） */
+export type ConfirmOptions = { key?: string; question?: string; approve?: string; reject?: string };
 
 /**
  * 人の確認が取れないクライアントでどうするか（Worker の変数 WRITE_CONFIRMATION）
@@ -58,22 +60,33 @@ export type ConfirmOutcome =
  * 人の確認を求める。最初の呼び出しでは "ask"（ツールはそれを返す）、
  * クライアントが答えを持ってもう一度呼んできたら "approved" か "rejected"。
  */
-export function confirmWithUser(ctx: ConfirmContext | undefined, message: string): ConfirmOutcome {
+export function confirmWithUser(
+	ctx: ConfirmContext | undefined,
+	message: string,
+	options: ConfirmOptions = {},
+): ConfirmOutcome {
+	const {
+		key = CONFIRM_KEY,
+		question = "この内容で OneNote に書き込みますか",
+		approve = APPROVE,
+		reject = REJECT,
+	} = options;
+	const schema = decisionSchema(question, approve, reject);
 	if (!clientCanConfirm(ctx)) return { kind: "unsupported" };
 	const responses = ctx?.mcpReq?.inputResponses;
-	if (responses && CONFIRM_KEY in responses) {
-		const answer = acceptedContent(responses, CONFIRM_KEY, decisionSchema);
-		if (answer?.decision === APPROVE) return { kind: "approved" };
+	if (responses && key in responses) {
+		const answer = acceptedContent(responses, key, schema);
+		if (answer?.decision === approve) return { kind: "approved" };
 		return {
 			kind: "rejected",
-			reason: answer ? "ユーザーが「やめる」を選びました。" : "ユーザーが確認に答えなかったか、断りました。",
+			reason: answer ? `ユーザーが「${reject}」を選びました。` : "ユーザーが確認に答えなかったか、断りました。",
 		};
 	}
 	const text = message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE)}\n…（長いので省略）` : message;
 	return {
 		kind: "ask",
 		result: inputRequired({
-			inputRequests: { [CONFIRM_KEY]: inputRequired.elicit({ message: text, requestedSchema: decisionSchema }) },
+			inputRequests: { [key]: inputRequired.elicit({ message: text, requestedSchema: schema }) },
 		}),
 	};
 }

@@ -7,8 +7,10 @@ import { z } from "zod";
 import type { Props } from "@mcp-connectors/auth";
 import {
 	GraphError,
+	getNotebook,
 	getPageHtml,
 	getPageMeta,
+	getSection,
 	listNotebooks,
 	listPages,
 	listSections,
@@ -17,9 +19,17 @@ import {
 import { confirmWithUser, parseConfirmMode } from "./confirm";
 import { htmlToText } from "./html-to-text";
 import {
+	type AccessChange,
+	type AccessStore,
+	applyAccessChange,
+	describeAccess,
+	isWritable,
+	loadAccess,
+	saveAccess,
+} from "./access";
+import {
 	type Change,
 	formatPreview,
-	parseWritableSections,
 	planChanges,
 	signPreview,
 	toPatchCommands,
@@ -28,7 +38,10 @@ import {
 
 /** ツールが使う設定（Env のうち必要なものだけ） */
 export type ToolConfig = {
+	/** 書き込み許可リストの初期値（KV にまだ何も無いとき使う）。access.ts を参照 */
 	WRITABLE_SECTION_IDS?: string;
+	/** 書き込み許可リストの保存先（OAuth と同じ KV を使う） */
+	OAUTH_KV?: AccessStore;
 	COOKIE_ENCRYPTION_KEY: string;
 	/** "require"（既定）か "token"。confirm.ts を参照 */
 	WRITE_CONFIRMATION?: string;
@@ -131,27 +144,111 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 			}),
 	);
 
-	const writable = parseWritableSections(config.WRITABLE_SECTION_IDS);
-	if (writable.length === 0) return;
+	const userId = props.user.id;
+	const currentAccess = () => loadAccess(config.OAUTH_KV, userId, config.WRITABLE_SECTION_IDS);
 
 	/** 書き込み対象のページか確かめ、ページの情報とHTMLを返す */
 	const loadWritablePage = async (pageId: string) => {
-		const [meta, html] = await Promise.all([getPageMeta(token(), pageId), getPageHtml(token(), pageId)]);
+		const [meta, html, { access }] = await Promise.all([
+			getPageMeta(token(), pageId),
+			getPageHtml(token(), pageId),
+			currentAccess(),
+		]);
 		const sectionId = meta.parentSection?.id;
-		if (!sectionId || !writable.includes(sectionId)) {
+		if (!sectionId || !isWritable(access, sectionId, meta.parentNotebook?.id)) {
 			throw new Error(
-				`このページのセクション（${meta.parentSection?.displayName ?? "不明"}）は書き込み対象ではありません。`,
+				`このページのセクション（${meta.parentSection?.displayName ?? "不明"}）は書き込み対象ではありません。` +
+					"set_write_access で許可できます（本人の確認が必要です）。",
 			);
 		}
 		return { meta, html };
 	};
 
 	server.registerTool(
+		"get_write_access",
+		{
+			annotations: READ_ONLY,
+			description:
+				"Show where OneNote writes are allowed: notebooks allowed as a whole (with excluded sections) and individually allowed sections.",
+			inputSchema: z.object({}),
+		},
+		async () =>
+			run(async () => {
+				const { access, source } = await currentAccess();
+				return text(describeAccess(access, source));
+			}),
+	);
+
+	server.registerTool(
+		"set_write_access",
+		{
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+			description:
+				"Allow or disallow writes to a OneNote notebook or section. Pass exactly one of notebookId or sectionId. " +
+				"Allowing a notebook covers all its sections; disallowing a section inside an allowed notebook excludes just that section. " +
+				"The server asks the user to confirm in a form; nothing changes unless they agree. Only call this when the user asked for it.",
+			inputSchema: z.object({
+				action: z.enum(["allow", "disallow"]),
+				notebookId: z.string().optional().describe("Notebook id from list_notebooks"),
+				sectionId: z.string().optional().describe("Section id from list_sections"),
+			}),
+		},
+		async ({ action, notebookId, sectionId }, ctx) =>
+			run(async () => {
+				if (!config.OAUTH_KV) throw new Error("許可リストの保存先（KV）が設定されていません。");
+				if (Boolean(notebookId) === Boolean(sectionId)) {
+					throw new Error("notebookId と sectionId のどちらか一方だけを指定してください。");
+				}
+				let change: AccessChange;
+				let what: string;
+				if (notebookId) {
+					const nb = await getNotebook(token(), notebookId);
+					change = { kind: action, target: "notebook", notebook: { id: nb.id, name: nb.displayName } };
+					what = `ノートブック「${nb.displayName}」（中のすべてのセクション）`;
+				} else {
+					const sec = await getSection(token(), sectionId as string);
+					if (!sec.parentNotebook) throw new Error("セクションのノートブックが分かりませんでした。");
+					change = {
+						kind: action,
+						target: "section",
+						section: { id: sec.id, name: sec.displayName },
+						notebook: { id: sec.parentNotebook.id, name: sec.parentNotebook.displayName },
+					};
+					what = `セクション「${sec.parentNotebook.displayName} / ${sec.displayName}」`;
+				}
+				const { access } = await currentAccess();
+				const next = applyAccessChange(access, change);
+				const verb = action === "allow" ? "書き込みを許可" : "書き込みの許可を外";
+
+				const confirm = confirmWithUser(
+					ctx,
+					`OneNote の${what}への${verb}します。\n\n変更後の許可リスト：\n${describeAccess(next, "kv")}`,
+					{
+						key: "confirm_access",
+						question: "書き込み許可をこのように変えますか",
+						approve: "変える",
+						reject: "やめる",
+					},
+				);
+				if (confirm.kind === "ask") return confirm.result;
+				if (confirm.kind === "rejected") return text(`変えませんでした。${confirm.reason}`);
+				// 許可を広げるのは、人が確認フォームで同意したときだけ（WRITE_CONFIRMATION に関係なく）。
+				// 狭めるだけなら、確認フォームを出せないクライアントからでも受け付ける
+				if (confirm.kind === "unsupported" && action === "allow") {
+					throw new Error("このクライアントは確認フォームを出せないため、書き込み許可を広げられません。");
+				}
+
+				await saveAccess(config.OAUTH_KV, userId, next);
+				return text(`${what}への${verb}しました。\n\n${describeAccess(next, "kv")}`);
+			}),
+	);
+
+	server.registerTool(
 		"preview_page_update",
 		{
 			annotations: READ_ONLY,
 			description:
-				"Preview edits to a OneNote page without writing. Only pages in the configured writable sections can be edited. " +
+				"Preview edits to a OneNote page without writing. Only pages in writable notebooks/sections can be edited (see get_write_access). " +
 				"Allowed: append (to end of page or into a div/ul/ol) and replace (one element by its id). No deletes, no tables, no images. " +
 				"Returns a before/after preview and a confirmToken. Show the preview to the user, and only after they agree call apply_page_update " +
 				"with exactly the same pageId and changes plus the confirmToken.",
