@@ -114,10 +114,13 @@ describe("add_task", () => {
 	});
 });
 
+// 確認フォームは test/confirm.test.ts で確かめる。ここでは確認なし（EDIT_CONFIRMATION=off）で API の呼び方を見る
+const noConfirm = { EDIT_CONFIRMATION: "off" };
+
 describe("update_task", () => {
 	it("渡した項目だけを PATCH し、空文字は消す", async () => {
 		const { server, call } = fakeServer();
-		registerTasksTools(server, props, {});
+		registerTasksTools(server, props, noConfirm);
 		responder = (req) => jsonResp({ id: "t1", title: req.method === "PATCH" ? "new" : "old" });
 		const res = await call("update_task", { tasklistId: "L1", taskId: "t1", title: "new", due: "" });
 		const patch = requests.find((r) => r.method === "PATCH");
@@ -129,7 +132,7 @@ describe("update_task", () => {
 
 	it("何も変えない呼び出しは断る", async () => {
 		const { server, call } = fakeServer();
-		registerTasksTools(server, props, {});
+		registerTasksTools(server, props, noConfirm);
 		const res = await call("update_task", { tasklistId: "L1", taskId: "t1" });
 		expect(res.isError).toBe(true);
 		expect(requests).toHaveLength(0);
@@ -139,11 +142,11 @@ describe("update_task", () => {
 describe("complete_task", () => {
 	it("完了と、未完了に戻す", async () => {
 		const { server, call } = fakeServer();
-		registerTasksTools(server, props, {});
+		registerTasksTools(server, props, noConfirm);
 		responder = () => jsonResp({ id: "t1", status: "completed" });
 		await call("complete_task", { tasklistId: "L1", taskId: "t1" });
 		await call("complete_task", { tasklistId: "L1", taskId: "t1", completed: false });
-		expect(requests.map((r) => r.body)).toEqual([
+		expect(requests.filter((r) => r.method === "PATCH").map((r) => r.body)).toEqual([
 			{ status: "completed" },
 			{ status: "needsAction", completed: null },
 		]);
