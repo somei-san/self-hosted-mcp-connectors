@@ -29,7 +29,7 @@ Discord コネクタも同じく [discord/README.md のセットアップ](../di
 | --- | --- | --- |
 | Git | `xcode-select --install` | `git --version` |
 | Node.js 20 以上 | `brew install node` | `node -v` |
-| Terraform 1.6 以上 | `brew install terraform` | `terraform -version` |
+| Terraform 1.6 以上 | `brew tap hashicorp/tap && brew install hashicorp/tap/terraform`（Homebrew 本体の `terraform` は古いまま更新されない） | `terraform -version` |
 | Azure CLI | `brew install azure-cli` | `az version` |
 
 Windows や Linux でも、それぞれの公式の入れ方で動きます（同期スクリプトは bash で書いてあるので、Windows なら WSL を使ってください）。
