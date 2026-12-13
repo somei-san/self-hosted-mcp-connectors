@@ -6,7 +6,7 @@ describe("findElementById", () => {
 	it("要素をそのまま切り出す", () => {
 		const el = findElementById(PAGE_HTML, "li:{aaa}{6}");
 		expect(el?.tag).toBe("li");
-		expect(el?.outerHtml).toBe('<li id="li:{aaa}{6}">ディップス &amp; ケーブル <span>(軽め)</span></li>');
+		expect(el?.outerHtml).toBe('<li id="li:{aaa}{6}">パン &amp; バター <span>(朝食用)</span></li>');
 		expect(el?.insideTable).toBe(false);
 	});
 
@@ -27,6 +27,6 @@ describe("findElementById", () => {
 
 	it("id の正規表現の特殊文字をそのまま扱う", () => {
 		// {3} が繰り返し指定として解釈されないこと
-		expect(findElementById(PAGE_HTML, "p:{aaa}{3}")?.outerHtml).toBe('<p id="p:{aaa}{3}">ウォームアップ&nbsp;5分</p>');
+		expect(findElementById(PAGE_HTML, "p:{aaa}{3}")?.outerHtml).toBe('<p id="p:{aaa}{3}">準備&nbsp;5分</p>');
 	});
 });

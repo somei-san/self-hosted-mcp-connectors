@@ -2,13 +2,11 @@
 
 ## 前提の整理
 
-- **メニュー（計画）** と **記録（実績）** は別物として扱う
-  - メニュー：OneNote で管理（このリポジトリの対象）
-  - 記録：自作の iOS アプリで管理（対象外）
+- OneNote のページ（ノート）を Claude から読んだり書き換えたりできるようにする
 
 ## 現状：今の Claude から OneNote に届くか
 
-- OneNote の実体は OneDrive の `ドキュメント/<ノートブック名>/` にあり、セクションごとに `.one` ファイルがある（例：`ワークアウト.one` 約 3MB）
+- OneNote の実体は OneDrive の `ドキュメント/<ノートブック名>/` にあり、セクションごとに `.one` ファイルがある（例：`<セクション名>.one`）
 - claude.ai の Microsoft 365 コネクタで付与されている権限は Mail / Calendars / Files / People / User 系のみで、`Notes.*` は無い
 - Files API 経由で `.one` を読もうとしても、コネクタは中身を取り出せず、ファイルとしても受け取れなかった
 - `.one` は OneNote 独自のバイナリ形式で、OneNote 側の同期対象でもある。外から直接書き換えるとノートを壊すおそれがあるので、この経路は採らない
@@ -39,7 +37,7 @@ TypeScript 版の記事で挙がっていた注意点：
 
 1. **既存ページの書き換えができない**
    - どの実装も書き込みは「ページ新規作成」だけ
-   - メニューの数字を直すには、Graph の `PATCH /me/onenote/pages/{id}/content`（`data-id` / 要素 ID を target にした更新）を呼ぶツールが必要
+   - ページの一部を直すには、Graph の `PATCH /me/onenote/pages/{id}/content`（`data-id` / 要素 ID を target にした更新）を呼ぶツールが必要
 2. **claude.ai から使えない**
    - どれもローカルで動かす前提（Claude Desktop / Claude Code 向け）
    - claude.ai のカスタムコネクタにするには、HTTP（Streamable HTTP）で動き、OAuth で接続できるリモート MCP サーバーにする必要がある

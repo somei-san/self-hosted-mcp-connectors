@@ -1,5 +1,5 @@
 {
-	"name": "mcp-connectors",
+	"name": "self-hosted-mcp-connectors",
 	"private": true,
 	"description": "Claude から自分のサービスを読み書きするためのリモート MCP コネクタ集",
 	"workspaces": [

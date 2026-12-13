@@ -67,9 +67,9 @@ describe("list_tasklists", () => {
 		const { server, call } = fakeServer();
 		registerTasksTools(server, props, { ALLOWED_TASKLIST_IDS: "L1" });
 		responder = () =>
-			jsonResp({ items: [{ id: "L1", title: "筋トレ" }, { id: "L2", title: "買い物" }] });
+			jsonResp({ items: [{ id: "L1", title: "仕事" }, { id: "L2", title: "買い物" }] });
 		const res = await call("list_tasklists", {});
-		expect(JSON.parse(res.content[0].text)).toEqual([{ id: "L1", title: "筋トレ" }]);
+		expect(JSON.parse(res.content[0].text)).toEqual([{ id: "L1", title: "仕事" }]);
 		expect(requests[0].auth).toBe("Bearer AT");
 	});
 });

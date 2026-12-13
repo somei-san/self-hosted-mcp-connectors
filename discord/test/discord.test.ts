@@ -6,9 +6,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe("discord.fetchUser", () => {
 	it("id と小文字のユーザー名、表示名を返す", async () => {
 		vi.stubGlobal("fetch", async () =>
-			new Response(JSON.stringify({ id: "123456", username: "Somei", global_name: "そうめい" })),
+			new Response(JSON.stringify({ id: "123456", username: "alice", global_name: "Alice" })),
 		);
-		expect(await discord.fetchUser("t")).toEqual({ id: "123456", name: "そうめい", login: "somei" });
+		expect(await discord.fetchUser("t")).toEqual({ id: "123456", name: "Alice", login: "alice" });
 	});
 });
 
