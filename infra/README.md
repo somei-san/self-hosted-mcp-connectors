@@ -26,7 +26,7 @@ infra/
 
 ## 前提
 
-- Terraform 1.6 以上（`brew install terraform` など）
+- Terraform 1.6 以上（`brew tap hashicorp/tap && brew install hashicorp/tap/terraform` など。Homebrew 本体の terraform はライセンス変更で更新されない）
 - Node.js（wrangler を `npx` で動かす）
 - Azure CLI（`brew install azure-cli`）
 - Cloudflare の API トークン：ダッシュボードの「My Profile → API Tokens → Create Token → Custom token」で、
