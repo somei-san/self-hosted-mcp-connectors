@@ -3,13 +3,13 @@
 #   1. google-tasks/wrangler.jsonc（コミットするひな形）をもとに、自分の環境の値を入れた
 #      google-tasks/wrangler.local.jsonc（コミットしない）を作る：KV の id・MCP_RESOURCE・
 #      ALLOWED_TASKLIST_IDS・カスタムドメイン
-#   2. Worker をデプロイする（初回はシークレット登録先の Worker が必要なため）
-#   3. GOOGLE_CLIENT_ID / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS を wrangler secret に登録する。
-#      GOOGLE_CLIENT_SECRET は Terraform で扱わないので、ここで入力を求める
+#   2. シークレットを一時ファイルに集めて、Worker のデプロイと一緒に登録する（wrangler deploy --secrets-file）
+#      GOOGLE_CLIENT_ID / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS は Terraform の出力から。
+#      GOOGLE_CLIENT_SECRET は Terraform で扱わないので、ここで入力を求める。登録済みなら空のまま Enter で前の値のまま
 #      （環境変数 GOOGLE_CLIENT_SECRET があればそれを使う）
 #
 # 使い方：infra/ で  ./scripts/sync-google-tasks.sh
-#   --secrets-only  1・2を飛ばしてシークレットだけ入れ直す（ALLOWED_USERS を変えたときなど）
+#   --secrets-only  デプロイせずシークレットだけ入れ直す（wrangler secret bulk）（ALLOWED_USERS を変えたときなど）
 set -euo pipefail
 
 # CLOUDFLARE_API_TOKEN は Terraform 用（KV の権限だけ）。wrangler がそれを拾うと Worker をデプロイできないので、
@@ -20,6 +20,8 @@ INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORKER_DIR="$INFRA_DIR/../google-tasks"
 LOCAL_CONFIG="wrangler.local.jsonc"
 cd "$INFRA_DIR"
+# shellcheck source=lib-secrets.sh
+source "$INFRA_DIR/scripts/lib-secrets.sh"
 
 outputs_json="$(terraform output -json google_tasks)"
 if [[ "$outputs_json" == "null" ]]; then
@@ -51,25 +53,14 @@ if (process.env.CUSTOM_DOMAIN) {
 const header = "// infra/scripts/sync-google-tasks.sh が wrangler.jsonc から作ったファイル。コミットしない（.gitignore 済み）\n";
 fs.writeFileSync(out, header + src);
 JS
-
-	echo "==> デプロイ"
-	(cd "$WORKER_DIR" && npx wrangler deploy -c "$LOCAL_CONFIG")
 fi
 
-echo "==> シークレットを登録"
-put_secret() {
-	# 値はパイプで渡し、画面やシェル履歴に出さない
-	(cd "$WORKER_DIR" && npx wrangler secret put "$1" -c "$LOCAL_CONFIG")
-}
-get google_client_id | put_secret GOOGLE_CLIENT_ID
-terraform output -raw google_tasks_cookie_encryption_key | put_secret COOKIE_ENCRYPTION_KEY
-get allowed_users | put_secret ALLOWED_USERS
-if [[ -n "${GOOGLE_CLIENT_SECRET:-}" ]]; then
-	printf '%s' "$GOOGLE_CLIENT_SECRET" | put_secret GOOGLE_CLIENT_SECRET
-elif [[ "${1:-}" != "--secrets-only" ]]; then
-	echo "GOOGLE_CLIENT_SECRET（Google Cloud で作った OAuth クライアントのシークレット）を入力してください："
-	(cd "$WORKER_DIR" && npx wrangler secret put GOOGLE_CLIENT_SECRET -c "$LOCAL_CONFIG")
-fi
+secrets_init
+get google_client_id | secrets_add GOOGLE_CLIENT_ID
+terraform output -raw google_tasks_cookie_encryption_key | secrets_add COOKIE_ENCRYPTION_KEY
+get allowed_users | secrets_add ALLOWED_USERS
+secrets_add_or_ask GOOGLE_CLIENT_SECRET "Google Cloud で作った OAuth クライアントのシークレット"
+secrets_deploy "$WORKER_DIR" "$LOCAL_CONFIG" "${1:-}"
 
 echo "Google Cloud の OAuth クライアントに、承認済みのリダイレクト URI として次を登録してください："
 echo "  $(get redirect_uri)"
