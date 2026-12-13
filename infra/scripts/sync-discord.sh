@@ -3,13 +3,13 @@
 #   1. discord/wrangler.jsonc（コミットするひな形）をもとに、自分の環境の値を入れた
 #      discord/wrangler.local.jsonc（コミットしない）を作る：KV の id・MCP_RESOURCE・
 #      ALLOWED_GUILD_IDS・ALLOWED_CHANNEL_IDS・カスタムドメイン
-#   2. Worker をデプロイする（初回はシークレット登録先の Worker が必要なため）
-#   3. DISCORD_CLIENT_ID / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS を wrangler secret に登録する。
-#      DISCORD_CLIENT_SECRET と DISCORD_BOT_TOKEN は Terraform で扱わないので、ここで入力を求める
+#   2. シークレットを一時ファイルに集めて、Worker のデプロイと一緒に登録する（wrangler deploy --secrets-file）
+#      DISCORD_CLIENT_ID / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS は Terraform の出力から。
+#      DISCORD_CLIENT_SECRET と DISCORD_BOT_TOKEN は Terraform で扱わないので、ここで入力を求める。登録済みなら空のまま Enter で前の値のまま
 #      （同じ名前の環境変数があればそれを使う）
 #
 # 使い方：infra/ で  ./scripts/sync-discord.sh
-#   --secrets-only  1・2を飛ばしてシークレットだけ入れ直す（ALLOWED_USERS を変えたときなど）
+#   --secrets-only  デプロイせずシークレットだけ入れ直す（wrangler secret bulk）（ALLOWED_USERS を変えたときなど）
 set -euo pipefail
 
 # CLOUDFLARE_API_TOKEN は Terraform 用（KV の権限だけ）。wrangler がそれを拾うと Worker をデプロイできないので、
@@ -20,6 +20,8 @@ INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORKER_DIR="$INFRA_DIR/../discord"
 LOCAL_CONFIG="wrangler.local.jsonc"
 cd "$INFRA_DIR"
+# shellcheck source=lib-secrets.sh
+source "$INFRA_DIR/scripts/lib-secrets.sh"
 
 outputs_json="$(terraform output -json discord)"
 if [[ "$outputs_json" == "null" ]]; then
@@ -52,31 +54,15 @@ if (process.env.CUSTOM_DOMAIN) {
 const header = "// infra/scripts/sync-discord.sh が wrangler.jsonc から作ったファイル。コミットしない（.gitignore 済み）\n";
 fs.writeFileSync(out, header + src);
 JS
-
-	echo "==> デプロイ"
-	(cd "$WORKER_DIR" && npx wrangler deploy -c "$LOCAL_CONFIG")
 fi
 
-echo "==> シークレットを登録"
-put_secret() {
-	# 値はパイプで渡し、画面やシェル履歴に出さない
-	(cd "$WORKER_DIR" && npx wrangler secret put "$1" -c "$LOCAL_CONFIG")
-}
-get discord_client_id | put_secret DISCORD_CLIENT_ID
-terraform output -raw discord_cookie_encryption_key | put_secret COOKIE_ENCRYPTION_KEY
-get allowed_users | put_secret ALLOWED_USERS
-put_or_ask() {
-	# $1 = シークレットの名前、$2 = 入力を求めるときの説明
-	if [[ -n "${!1:-}" ]]; then
-		printf '%s' "${!1}" | put_secret "$1"
-	elif [[ "${SECRETS_ONLY:-}" != "1" ]]; then
-		echo "$1（$2）を入力してください："
-		(cd "$WORKER_DIR" && npx wrangler secret put "$1" -c "$LOCAL_CONFIG")
-	fi
-}
-[[ "${1:-}" == "--secrets-only" ]] && SECRETS_ONLY=1
-put_or_ask DISCORD_CLIENT_SECRET "Developer Portal の OAuth2 → Client Secret"
-put_or_ask DISCORD_BOT_TOKEN "Developer Portal の Bot → Token"
+secrets_init
+get discord_client_id | secrets_add DISCORD_CLIENT_ID
+terraform output -raw discord_cookie_encryption_key | secrets_add COOKIE_ENCRYPTION_KEY
+get allowed_users | secrets_add ALLOWED_USERS
+secrets_add_or_ask DISCORD_CLIENT_SECRET "Developer Portal の OAuth2 → Client Secret"
+secrets_add_or_ask DISCORD_BOT_TOKEN "Developer Portal の Bot → Token"
+secrets_deploy "$WORKER_DIR" "$LOCAL_CONFIG" "${1:-}"
 
 echo "Developer Portal の OAuth2 → Redirects に次を登録してください："
 echo "  $(get redirect_uri)"

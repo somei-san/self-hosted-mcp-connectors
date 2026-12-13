@@ -3,11 +3,11 @@
 #   1. onenote/wrangler.jsonc（コミットするひな形）をもとに、自分の環境の値を入れた
 #      onenote/wrangler.local.jsonc（コミットしない）を作る：KV の id・MCP_RESOURCE・MS_TENANT・
 #      WRITABLE_SECTION_IDS・カスタムドメイン
-#   2. Worker をデプロイする（初回はシークレット登録先の Worker が必要なため）
-#   3. MS_CLIENT_ID / MS_CLIENT_SECRET / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS を wrangler secret に登録する
+#   2. シークレットを一時ファイルに集めて、Worker のデプロイと一緒に登録する（wrangler deploy --secrets-file）
+#      MS_CLIENT_ID / MS_CLIENT_SECRET / COOKIE_ENCRYPTION_KEY / ALLOWED_USERS は Terraform の出力から
 #
 # 使い方：infra/ で  ./scripts/sync-onenote.sh
-#   --secrets-only  1・2を飛ばしてシークレットだけ入れ直す（ローテーション後や ALLOWED_USERS を変えたとき）
+#   --secrets-only  デプロイせずシークレットだけ入れ直す（wrangler secret bulk）（ローテーション後や ALLOWED_USERS を変えたとき）
 set -euo pipefail
 
 # CLOUDFLARE_API_TOKEN は Terraform 用（KV の権限だけ）。wrangler がそれを拾うと Worker をデプロイできないので、
@@ -18,6 +18,8 @@ INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORKER_DIR="$INFRA_DIR/../onenote"
 LOCAL_CONFIG="wrangler.local.jsonc"
 cd "$INFRA_DIR"
+# shellcheck source=lib-secrets.sh
+source "$INFRA_DIR/scripts/lib-secrets.sh"
 
 outputs_json="$(terraform output -json onenote)"
 get() { node -e 'const v=JSON.parse(process.argv[1])[process.argv[2]]; process.stdout.write(v == null ? "" : String(v))' "$outputs_json" "$1"; }
@@ -47,19 +49,13 @@ if (process.env.CUSTOM_DOMAIN) {
 const header = "// infra/scripts/sync-onenote.sh が wrangler.jsonc から作ったファイル。コミットしない（.gitignore 済み）\n";
 fs.writeFileSync(out, header + src);
 JS
-
-	echo "==> デプロイ"
-	(cd "$WORKER_DIR" && npx wrangler deploy -c "$LOCAL_CONFIG")
 fi
 
-echo "==> シークレットを登録"
-put_secret() {
-	# 値はパイプで渡し、画面やシェル履歴に出さない
-	(cd "$WORKER_DIR" && npx wrangler secret put "$1" -c "$LOCAL_CONFIG")
-}
-get ms_client_id | put_secret MS_CLIENT_ID
-terraform output -raw onenote_ms_client_secret | put_secret MS_CLIENT_SECRET
-terraform output -raw onenote_cookie_encryption_key | put_secret COOKIE_ENCRYPTION_KEY
-get allowed_users | put_secret ALLOWED_USERS
+secrets_init
+get ms_client_id | secrets_add MS_CLIENT_ID
+terraform output -raw onenote_ms_client_secret | secrets_add MS_CLIENT_SECRET
+terraform output -raw onenote_cookie_encryption_key | secrets_add COOKIE_ENCRYPTION_KEY
+get allowed_users | secrets_add ALLOWED_USERS
+secrets_deploy "$WORKER_DIR" "$LOCAL_CONFIG" "${1:-}"
 
 echo "完了：$LOCAL_CONFIG はコミットしないでください（自分の環境の値が入っています）"
