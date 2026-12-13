@@ -171,9 +171,9 @@ export CLOUDFLARE_API_TOKEN=$(op read "op://Private/Cloudflare API token/credent
 **例3：macOS のキーチェーンから読む**
 
 ```sh
-security add-generic-password -a "$USER" -s cloudflare-api-token -w   # プロンプトにトークンを貼る
+security add-generic-password -a "$USER" -s self-hosted-mcp-connectors/cloudflare-api-token -w   # プロンプトにトークンを貼る
 # infra/.envrc
-export CLOUDFLARE_API_TOKEN=$(security find-generic-password -s cloudflare-api-token -w)
+export CLOUDFLARE_API_TOKEN=$(security find-generic-password -s self-hosted-mcp-connectors/cloudflare-api-token -w)
 ```
 
 direnv を使わない場合は、上の `export` を毎回実行するか、シェルの起動ファイルに書いてください。
