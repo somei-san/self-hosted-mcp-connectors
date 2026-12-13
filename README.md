@@ -1,73 +1,59 @@
 # self-hosted-mcp-connectors
 
 claude.ai（スマホ含む）から自分のサービスを読み書きするための、自作リモート MCP コネクタ集です。
-コネクタごとにフォルダを分け、それぞれ独立した Cloudflare Worker としてデプロイします。
+コネクタごとに独立した Cloudflare Worker として、**自分の Cloudflare アカウント** にデプロイして使います。作者のサーバーを借りる形ではないので、自分のデータに触れるのは自分のアカウントだけです。
 
 ## コネクタ
 
-| フォルダ | 対象 | 状態 |
+| コネクタ | できること | できないこと |
 | --- | --- | --- |
-| [onenote/](onenote/README.md) | OneNote | 読み取り4ツールと、プレビュー付きの書き込み（追記・置き換え、表は対象外）を実装済み。実ログインは未検証（Azure アプリ登録待ち） |
-| [google-tasks/](google-tasks/README.md) | Google ToDo（Google Tasks） | 一覧・追加・更新・完了（削除なし）を実装済み。実ログインは未検証（Google の OAuth クライアント作成待ち） |
-| [discord/](discord/README.md) | Discord | 許可したサーバー・チャンネルのメッセージの読み取りと投稿（Bot 方式）を実装済み。用途は仮置き。実環境は未検証 |
+| [OneNote](onenote/README.md) | ノートブック・セクション・ページの読み取り。許可した場所のページへの追記と、段落・箇条書きの置き換え（プレビューと確認フォームつき） | ページやセクションの削除・移動、表や画像の書き込み |
+| [Google ToDo](google-tasks/README.md) | リストとタスクの読み取り、タスクの追加・更新・完了 | タスクの削除、繰り返しの設定、期限の時刻 |
+| [Discord](discord/README.md) | 許可したサーバー・チャンネルのメッセージの読み取りと、Bot の名前での投稿 | メッセージの編集・削除、DM、自分の名前での投稿、サーバーの管理 |
 
-## 共通の構成
+使うコネクタだけを選んで導入できます（OneNote は Terraform の設定の土台になっているため必須です）。
 
-- TypeScript + Cloudflare Workers + [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)
-- Worker は claude.ai に対しては OAuth サーバー、各サービスに対しては OAuth クライアントとして動きます（くわしくは [onenote/README.md](onenote/README.md#しくみ)）
-- ログインできるアカウントは `ALLOWED_USERS` で許可制にします
-- KV・Azure のアプリ登録・シークレットは [infra/](infra/README.md) の Terraform で作り、コードのデプロイは wrangler で行います（Google の OAuth クライアントのように Terraform で作れないものは手作業で、手順は各コネクタの README）
+## 必要なもの
 
-## しくみと認証の扱い
+| もの | 用途 | 費用の目安 |
+| --- | --- | --- |
+| Cloudflare アカウント | Worker と KV を置く | 個人で使う分は無料プランの範囲 |
+| 使うサービスのアカウント | Microsoft（OneNote）、Google、Discord | 無料。OneNote には Azure のディレクトリ（無料）も要る |
+| claude.ai アカウント | コネクタを追加する側 | カスタムコネクタが使えるプラン |
+| 手元の PC | Git、Node.js 20 以上、Terraform 1.6 以上、（OneNote なら）Azure CLI | — |
 
-claude.ai → この Worker → Microsoft Graph → OneNote の流れ、ログインの流れ、どの認証情報がどこに置かれるか、取り消しの方法、書き込みの安全策を、図つきで [docs/architecture.md](docs/architecture.md) にまとめています。
+導入はおよそ1時間です（初めての場合）。
 
-## 自分用にデプロイする
+## 始め方
 
-初めての人向けの詳しい手順（アカウントの準備、tfvars の例、claude.ai への追加、よくあるエラー、片付け）は [docs/setup-guide.md](docs/setup-guide.md) にあります。以下は要点です。
+導入は、Claude Code などの AI エージェントにガイドしてもらう前提で手順を書いています。
 
-コードは公開していますが、Worker は各自の Cloudflare アカウントにデプロイして、自分のアカウントだけで使う前提です。
-OneNote の場合の流れは次のとおりです（くわしくは [infra/README.md](infra/README.md) と [onenote/README.md](onenote/README.md)）。
+1. このリポジトリを clone する。
+2. Claude Code でリポジトリを開き、「導入して」と頼む。
+3. AI が手順（[AGENTS.md](AGENTS.md)）に沿って進めます。あなたがやるのは、各サービスのダッシュボードでの操作、ログイン、秘密の値の入力だけです。
 
-1. 用意するもの：Cloudflare アカウント、Microsoft アカウント（OneNote）、Azure のディレクトリ（無料登録でできる）、Node.js、Terraform、Azure CLI
-2. `infra/terraform.tfvars.example` を `infra/terraform.tfvars` にコピーし、アカウントID・テナントID・公開ホスト名・ログインを許すメールアドレスを入れる
-3. `cd infra && terraform init && terraform apply` で KV・Azure のアプリ登録・シークレットを作る
-4. `./scripts/sync-onenote.sh` で `onenote/wrangler.local.jsonc` を作り、デプロイし、シークレットを登録する
-5. claude.ai の「設定 → コネクタ → カスタムコネクタを追加」に `https://<公開ホスト名>/mcp` を入れる
+秘密の値（API トークンやクライアントシークレット）はチャットに貼らず、キーチェーンなどに入れたうえで、スクリプトの入力欄にだけ入力します。
 
-自分の環境の値（KV の id、ドメイン、メールアドレス、シークレット）は、どれもコミットしないファイルか Worker のシークレットに入ります。
-コミットされる `onenote/wrangler.jsonc` はひな形なので、書き換えないでください。
+AI を使わずに進める場合も、[AGENTS.md](AGENTS.md) の「導入の手順」を上から順に行えば導入できます。
 
-## 認証まわりの共有
+## 安全策
 
-認証まわり（claude.ai 向けの OAuth サーバー、上流サービスへのログイン、トークンの更新、承認画面）は、どのコネクタでも同じなので [packages/auth/](packages/auth/README.md) に共有パッケージ `@mcp-connectors/auth` として置いています。
-リポジトリ直下が npm workspaces になっていて、各コネクタはこれに乗っています。コネクタごとに書くのは、上流サービスの設定（URL・scope・ユーザー情報の取り方・許可の判定）とツールだけです。
+- **ログインは許可制**：`allowed_users` に入れたアカウントだけが使えます。空なら誰も使えません。
+- **書ける場所を限定**：OneNote は許可したノートブック・セクションだけ、Discord は許可したサーバー・チャンネルだけ。
+- **確認フォーム**：OneNote の書き込みと書き込み許可の変更は、反映の前に claude.ai に確認フォームが出て、本人が選んだときだけ反映されます。
+- **削除しない**：どのコネクタにも、既存のデータを消すツールはありません。
+- **鍵をリポジトリに入れない**：自分の環境の値やシークレットは、コミットしないファイルか Worker のシークレットに入ります。
 
-```sh
-npm install          # リポジトリ直下で。全コネクタと packages/ の依存がまとめて入る
-npm run type-check   # 全ワークスペース
-npm test             # 全ワークスペース
-```
-
-## CI
-
-GitHub Actions（`.github/workflows/ci.yml`）で、全ワークスペース（packages/・各コネクタ）の型チェックとテスト、infra の `terraform fmt`・`validate`・`test`（モック）を流します。実環境へのデプロイはしません。
-
-## 目的と対象外
-
-- 自分の OneNote・Google ToDo リスト・Discord などを、claude.ai（スマホ含む）から読み書きできるようにする
-- 自分専用に動かす前提（許可したアカウントだけが使える）。多人数向けの公開サービスは対象外
+しくみ、認証情報の置き場、取り消し方は [docs/architecture.md](docs/architecture.md) にあります。
 
 ## ドキュメント
 
-- [docs/architecture.md](docs/architecture.md)：しくみ・構成図・認証情報の置き場・取り消し方
-- [docs/setup-guide.md](docs/setup-guide.md)：自分用にデプロイして使う手順書
-- [onenote/README.md](onenote/README.md)：OneNote コネクタのしくみとセットアップ手順（Azure・Cloudflare）
-- [infra/README.md](infra/README.md)：Terraform で作るもの、手順、state の置き場
-- [docs/research.md](docs/research.md)：OneNote の現状、最初の OSS 調査（一部は oss-survey.md で更新）
-- [docs/oss-survey.md](docs/oss-survey.md)：類似 OSS・サービスと Graph API の制約の最新調査
-- [docs/options.md](docs/options.md)：観点ごとの選択肢、セキュリティ、推奨候補
-- [docs/open-questions.md](docs/open-questions.md)：OneNote で決めることの一覧
+- [AGENTS.md](AGENTS.md)：導入と運用の手順（AI 向けだが、人が読んでもよい）
+- [docs/architecture.md](docs/architecture.md)：しくみ・構成図・認証情報の置き場・取り消し方・書き込みの安全策
+- [infra/README.md](infra/README.md)：Terraform で作るもの、state の置き場（R2）
+- 各コネクタの README：ツールの一覧、決まり、上流サービスでの手作業
+- [packages/auth/README.md](packages/auth/README.md)：全コネクタ共通の認証まわり（開発する人向け）
+- [docs/notes/](docs/notes/README.md)：設計時の調査メモ
 
 ## ライセンス
 
