@@ -27,7 +27,7 @@ variable "onenote" {
 }
 
 variable "google_tasks" {
-  description = "Google ToDo（Google Tasks）コネクタの設定。使わないなら書かない（null）"
+  description = "Google Tasks コネクタの設定。使わないなら書かない（null）"
   type = object({
     # Worker の公開ホスト名。workers.dev なら "google-tasks-mcp.<サブドメイン>.workers.dev"
     hostname = string
@@ -35,7 +35,7 @@ variable "google_tasks" {
     allowed_users = list(string)
     # 手で作った OAuth クライアントの ID（…apps.googleusercontent.com）。シークレットはここに書かない
     google_client_id = string
-    # 読み書きを許す ToDo リストの id（list_tasklists で分かる）。空ならすべて
+    # 読み書きを許すタスクリストの id（list_tasklists で分かる）。空ならすべて
     allowed_tasklist_ids = optional(list(string), [])
   })
   default = null

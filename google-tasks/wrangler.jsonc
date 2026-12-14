@@ -16,7 +16,7 @@
   "vars": {
     // MCPクライアントが接続するURL。本番の値は wrangler.local.jsonc に入る
     "MCP_RESOURCE": "http://localhost:8789/mcp",
-    // 読み書きを許す ToDo リストの id（list_tasklists で分かる）をカンマ区切りで。
+    // 読み書きを許すタスクリストの id（list_tasklists で分かる）をカンマ区切りで。
     // 空ならすべてのリストを使える。本番の値は wrangler.local.jsonc に入る
     "ALLOWED_TASKLIST_IDS": "",
     // タスクの中身を書き換える前（update_task）に人の確認を取るか。

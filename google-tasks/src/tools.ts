@@ -1,5 +1,5 @@
 /**
- * Google ToDo（Google Tasks）のツール。
+ * Google Tasks のツール。
  *   読み取り：list_tasklists、list_tasks
  *   書き込み：add_task、update_task、complete_task（未完了に戻すのも可）
  * 削除のツールは置かない。ALLOWED_TASKLIST_IDS を入れると、そのリストだけを読み書きできる。
@@ -79,7 +79,7 @@ export function registerTasksTools(server: McpServer, props: Props, config: Tool
 	 */
 	const confirmEdit = (ctx: ConfirmContext | undefined, message: string, approve: string) => {
 		if (!requireConfirmation) return null;
-		const confirm = confirmWithUser(ctx, message, { question: "この内容で Google ToDo を変更しますか", approve });
+		const confirm = confirmWithUser(ctx, message, { question: "この内容で Google Tasks を変更しますか", approve });
 		if (confirm.kind === "approved") return null;
 		if (confirm.kind === "ask") return confirm.result;
 		if (confirm.kind === "rejected") return text(`変更しませんでした。${confirm.reason}`);
@@ -197,7 +197,7 @@ export function registerTasksTools(server: McpServer, props: Props, config: Tool
 				};
 				const stop = confirmEdit(
 					ctx as ConfirmContext,
-					`Google ToDo のタスクを次のように変更します。\n\n【変更前】\n${describeTask(before)}\n\n【変更後】\n${describeTask(planned)}`,
+					`Google Tasks のタスクを次のように変更します。\n\n【変更前】\n${describeTask(before)}\n\n【変更後】\n${describeTask(planned)}`,
 					"変更する",
 				);
 				if (stop) return stop;

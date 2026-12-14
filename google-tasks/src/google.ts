@@ -8,8 +8,8 @@ import { isInAllowList, type UpstreamProvider, type UpstreamUser } from "@mcp-co
 export const TASKS_SCOPE = "https://www.googleapis.com/auth/tasks";
 
 export const google: UpstreamProvider<Env> = {
-	displayName: "Google ToDo MCP",
-	description: "Claude から自分の Google ToDo リスト（Google Tasks）を読み書きするための MCP サーバーです。",
+	displayName: "Google Tasks MCP",
+	description: "Claude から自分の Google Tasks のタスクを読み書きするための MCP サーバーです。",
 	authorizeUrl: () => "https://accounts.google.com/o/oauth2/v2/auth",
 	tokenUrl: () => "https://oauth2.googleapis.com/token",
 	clientId: (env) => env.GOOGLE_CLIENT_ID,

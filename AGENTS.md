@@ -70,10 +70,10 @@ AI エージェント（Claude Code など）向けの指示です。人向け�
 | コネクタ | 上流で手作業が要るもの | README |
 | --- | --- | --- |
 | OneNote | Azure のディレクトリ（テナント）。アプリ登録は Terraform が作る | [onenote/README.md](onenote/README.md) |
-| Google ToDo | Google Cloud の OAuth クライアント | [google-tasks/README.md](google-tasks/README.md) |
+| Google Tasks | Google Cloud の OAuth クライアント | [google-tasks/README.md](google-tasks/README.md) |
 | Discord | Developer Portal のアプリと Bot | [discord/README.md](discord/README.md) |
 
-Terraform の設定では OneNote が必須（`onenote` 変数）。Google ToDo と Discord は、`terraform.tfvars` に書いたときだけ作られる。
+Terraform の設定では OneNote が必須（`onenote` 変数）。Google Tasks と Discord は、`terraform.tfvars` に書いたときだけ作られる。
 
 ### 1. ツールを用意する
 
@@ -119,7 +119,7 @@ Cloudflare で使う権限の一覧：
 使うコネクタの分だけ行う。どれもユーザーのブラウザ操作。
 
 - **OneNote**：Azure のディレクトリ（テナント）の **テナント ID** を [Entra 管理センターの概要](https://entra.microsoft.com/#view/Microsoft_AAD_IAM/TenantOverview.ReactView) で控える。個人用 Microsoft アカウントでもディレクトリが要る。無ければ Azure の無料アカウント登録で既定のディレクトリができる。アプリ登録とシークレットは Terraform が作る。ユーザーに `az login --allow-no-subscriptions --tenant <テナントID>` を実行してもらう。
-- **Google ToDo**：[google-tasks/README.md の「1. Google Cloud で OAuth クライアントを作る」](google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業)。クライアント ID を控え、シークレットは手順 6 で入力するまで手元に置いてもらう。
+- **Google Tasks**：[google-tasks/README.md の「1. Google Cloud で OAuth クライアントを作る」](google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業)。クライアント ID を控え、シークレットは手順 6 で入力するまで手元に置いてもらう。
 - **Discord**：[discord/README.md の「1. Discord Developer Portal でアプリと Bot を作る」](discord/README.md#1-discord-developer-portal-でアプリと-bot-を作る手作業)。Application ID・自分のユーザー ID・使うサーバーかチャンネルの id を控え、Client Secret と Bot のトークンは手順 6 で入力するまで手元に置いてもらう。
 
 リダイレクト URI は `https://<公開ホスト名>/callback`。
@@ -153,7 +153,7 @@ state の置き場：
 | コネクタ | コマンド | 入力を求められるもの |
 | --- | --- | --- |
 | OneNote | `./scripts/sync-onenote.sh` | なし |
-| Google ToDo | `./scripts/sync-google-tasks.sh` | `GOOGLE_CLIENT_SECRET` |
+| Google Tasks | `./scripts/sync-google-tasks.sh` | `GOOGLE_CLIENT_SECRET` |
 | Discord | `./scripts/sync-discord.sh` | `DISCORD_CLIENT_SECRET`・`DISCORD_BOT_TOKEN` |
 
 スクリプトは、Terraform の出力からコミットしない `<コネクタ>/wrangler.local.jsonc` を作り、Worker をデプロイし、シークレットを登録する。
@@ -173,14 +173,14 @@ claude.ai の新しいチャットでコネクタを有効にして、ユーザ�
 | コネクタ | 読み取りの確認 | 書き込みの確認 |
 | --- | --- | --- |
 | OneNote | 「ノートブックを一覧して」→ `list_notebooks` | 「○○ノートブックを書き込み可にして」→ `set_write_access` の確認フォームで「変える」。そのあと試し用のページに追記を頼み、プレビュー → 確認フォームで「書き込む」→ OneNote に反映されるか |
-| Google ToDo | 「ToDo リストを一覧して」→ `list_tasklists` | 試しのタスクを追加 → 完了にする |
+| Google Tasks | 「タスクリストを一覧して」→ `list_tasklists` | 試しのタスクを追加 → 完了にする |
 | Discord | 「使えるチャンネルを一覧して」→ `list_channels` | 試しのチャンネルに投稿 |
 
 確認フォームの有無：
 
 - **OneNote の書き込み** と、書き込み許可の切り替えは、反映の前に claude.ai に確認フォームが出る。本人が選んだときだけ反映される。
 - **Discord の投稿** は確認なしで投稿する（既存のメッセージの編集・削除はしないため）。毎回確認したい場合は Worker の変数 `POST_CONFIRMATION` を `require` にする。
-- **Google ToDo** は、タスクの中身の書き換え（`update_task`）だけ確認フォームが出る。追加と完了は確認なし（削除のツールは無い）。確認をなくしたい場合は Worker の変数 `EDIT_CONFIRMATION` を `off` にする。
+- **Google Tasks** は、タスクの中身の書き換え（`update_task`）だけ確認フォームが出る。追加と完了は確認なし（削除のツールは無い）。確認をなくしたい場合は Worker の変数 `EDIT_CONFIRMATION` を `off` にする。
 
 ---
 
@@ -207,7 +207,7 @@ claude.ai の新しいチャットでコネクタを有効にして、ユーザ�
 | 「Failed to sign in with the upstream provider」（502） | クライアントシークレットが違う・期限切れ。同期スクリプト `--secrets-only` で入れ直す。コネクタのフォルダで `npx wrangler tail -c wrangler.local.jsonc` を実行すると原因が出る |
 | claude.ai で接続できない・すぐ切れる | URL の末尾が `/mcp` か。`wrangler.local.jsonc` の `MCP_RESOURCE` が `https://<公開ホスト名>/mcp` か（同期スクリプトをやり直せば直る） |
 | 新しいツールが出てこない | claude.ai でコネクタを一度オフ・オンするか、新しいチャットにする |
-| Google ToDo が7日ごとに切れる | Google の同意画面が「テスト中」のまま。[google-tasks/README.md](google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業) の「公開ステータス」 |
+| Google Tasks が7日ごとに切れる | Google の同意画面が「テスト中」のまま。[google-tasks/README.md](google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業) の「公開ステータス」 |
 | Discord でメッセージ本文が空 | Bot の Message Content Intent がオフ |
 
 コネクタ固有のエラー（OneNote の書き込みが断られる理由など）は、各コネクタの README の「決まり」を見る。
