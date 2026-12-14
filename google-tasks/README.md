@@ -1,13 +1,13 @@
-# Google ToDo コネクタ（Cloudflare Workers）
+# Google Tasks コネクタ（Cloudflare Workers）
 
-claude.ai から自分の Google ToDo リスト（Google Tasks）を読み書きするためのリモート MCP サーバーです。
+claude.ai から自分の Google Tasks のタスクを読み書きするためのリモート MCP サーバーです。
 認証まわりは全コネクタ共通の [packages/auth/](../packages/auth/README.md) を使い、ここには Google 用の設定とツールだけを書いています。
 
 ## できること
 
 | ツール | 内容 |
 | --- | --- |
-| `list_tasklists` | ToDo リストの一覧 |
+| `list_tasklists` | タスクリストの一覧 |
 | `list_tasks` | リスト内のタスク（既定は未完了だけ。期限の範囲で絞れる） |
 | `add_task` | タスクを追加（メモ・期限・サブタスクも可） |
 | `update_task` | タイトル・メモ・期限を変える（渡した項目だけ。変更前後を返す） |

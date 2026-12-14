@@ -24,7 +24,7 @@ module "onenote_ms_app" {
   graph_delegated_scopes = ["openid", "profile", "offline_access", "User.Read", "Notes.ReadWrite"]
 }
 
-# ---- Google ToDo（Google Tasks） ----
+# ---- Google Tasks ----
 # Google の OAuth クライアント（ウェブ アプリケーション）は API で作れないので手で作る
 # （手順は google-tasks/README.md）。クライアントシークレットは state に入れず、
 # sync-google-tasks.sh が wrangler secret put で直接聞く。

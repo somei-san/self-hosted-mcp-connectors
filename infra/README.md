@@ -19,7 +19,7 @@ infra/
     worker-storage/        KV と Cookie 鍵（workers-oauth-provider を使う Worker に共通。Discord でも使う）
     microsoft-oauth-app/   Entra のアプリ登録とシークレット（OneNote 用）
   scripts/sync-onenote.sh  Terraform の出力 → wrangler.local.jsonc とシークレット（OneNote）
-  scripts/sync-google-tasks.sh  同（Google ToDo）
+  scripts/sync-google-tasks.sh  同（Google Tasks）
   scripts/sync-discord.sh  同（Discord）
   tests/mock.tftest.hcl    実環境に触らずに組み立てを確かめるテスト
 ```
@@ -97,7 +97,7 @@ terraform init -backend=false
 terraform test
 ```
 
-## Google ToDo コネクタ
+## Google Tasks コネクタ
 
 `terraform.tfvars` に `google_tasks = { ... }` を書いたときだけ、KV と Cookie 鍵（`module.google_tasks_storage`）を作ります。書かなければ何も作りません。
 Google の OAuth クライアントは API でも Terraform でも作れないため、Google Cloud コンソールで手作業です（[google-tasks/README.md](../google-tasks/README.md#1-google-cloud-で-oauth-クライアントを作る手作業)）。

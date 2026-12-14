@@ -1,7 +1,7 @@
 # しくみと認証の扱い
 
 このコネクタを使う人が「自分の Microsoft アカウントや OneNote がどう扱われるか」を確かめられるように、構成と認証の流れをまとめます。
-ほかのコネクタ（Google ToDo など）も同じ形で、上流が Microsoft Graph から各サービスに変わるだけです（各コネクタの README に簡単な図があります）。Discord だけは、ログインは本人確認のためだけに使い、メッセージの読み書きは Bot のトークンで行います（[discord/README.md](../discord/README.md#しくみ)）。
+ほかのコネクタ（Google Tasks など）も同じ形で、上流が Microsoft Graph から各サービスに変わるだけです（各コネクタの README に簡単な図があります）。Discord だけは、ログインは本人確認のためだけに使い、メッセージの読み書きは Bot のトークンで行います（[discord/README.md](../discord/README.md#しくみ)）。
 書いてある内容は `packages/auth/src/`（全コネクタ共通の認証）と `onenote/src/` の実装と、使っているライブラリ [workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider)（v1.4 系）の動きに合わせています。
 
 ## 全体の構成
