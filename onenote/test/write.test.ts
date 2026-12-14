@@ -55,6 +55,15 @@ describe("planChanges", () => {
 		expect(planChanges(untitled, [{ action: "set_title", title: "x" }])[0].before).toBe("(タイトルなし)");
 	});
 
+	it("replace の targetId に title を指定しても、タイトルの設定として扱う", () => {
+		const change: Change = { action: "replace", targetId: "title", html: "<p>テスト</p>" };
+		const planned = planChanges(PAGE_HTML, [change]);
+		expect(formatPreview(planned)).toContain("タイトルの設定");
+		expect(formatPreview(planned)).toContain("+ 後: テスト");
+		expect(toPatchCommands([change])).toEqual([{ target: "title", action: "replace", content: "テスト" }]);
+		expect(() => planChanges(PAGE_HTML, [{ action: "replace", targetId: "title", html: "<p> </p>" }])).toThrow(/消す/);
+	});
+
 	it.each<[string, Change, RegExp]>([
 		["表の中への挿入", { action: "insert", targetId: "p:{aaa}{10}", html: "<p>x</p>" }, /表の中/],
 		["div の前後への挿入", { action: "insert", targetId: "div:{aaa}{11}", html: "<p>x</p>" }, /div の前後/],

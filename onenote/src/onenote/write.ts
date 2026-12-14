@@ -49,6 +49,16 @@ export function pageTitleFromHtml(pageHtml: string): string {
 	return m ? decodeEntities(m[1]).trim() : "";
 }
 
+/** Graph の書き方にならって replace の targetId に "title" を指定したものも、タイトルの設定として扱う */
+function isTitleReplace(c: Change): boolean {
+	return c.action === "replace" && c.targetId === "title";
+}
+
+function titleOf(c: Change): string {
+	if (c.action === "set_title") return c.title.trim();
+	return "html" in c ? htmlToText(c.html).trim() : "";
+}
+
 /** 挿入する中身の先頭の要素が li か */
 function startsWithLi(html: string): boolean {
 	return /^\s*<li\b/i.test(html);
@@ -76,8 +86,8 @@ export function planChanges(pageHtml: string, changes: Change[]): PlannedChange[
 
 	changes.forEach((change, i) => {
 		const n = `変更${i + 1}`;
-		if (change.action === "set_title") {
-			const title = change.title.trim();
+		if (change.action === "set_title" || isTitleReplace(change)) {
+			const title = titleOf(change);
 			if (!title) {
 				errors.push(`${n}: タイトルが空です（タイトルを消す変更はできません）。`);
 			} else if (/[<>\r\n]/.test(title)) {
@@ -149,9 +159,10 @@ export function planChanges(pageHtml: string, changes: Change[]): PlannedChange[
 
 export function toPatchCommands(changes: Change[]): PatchCommand[] {
 	return changes.map((c): PatchCommand => {
+		if (isTitleReplace(c)) return { target: "title", action: "replace", content: titleOf(c) };
 		switch (c.action) {
 			case "set_title":
-				return { target: "title", action: "replace", content: c.title.trim() };
+				return { target: "title", action: "replace", content: titleOf(c) };
 			case "insert":
 				return { target: c.targetId, action: "insert", position: c.position ?? "after", content: c.html };
 			case "append":
@@ -163,6 +174,7 @@ export function toPatchCommands(changes: Change[]): PatchCommand[] {
 }
 
 function describeChange(c: Change): string {
+	if (isTitleReplace(c)) return "タイトルの設定";
 	switch (c.action) {
 		case "append":
 			return `追記（${c.targetId ?? "ページ末尾"}）`;
