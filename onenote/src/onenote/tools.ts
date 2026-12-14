@@ -77,7 +77,7 @@ const changeSchema = z.discriminatedUnion("action", [
 	}),
 	z.object({
 		action: z.literal("set_title"),
-		title: z.string().describe("New page title (plain text, one line)"),
+		title: z.string().describe("New page title (plain text, one line). Use this to rename or add a title to a page"),
 	}),
 	z.object({
 		action: z.literal("replace"),
@@ -272,7 +272,7 @@ export function registerOneNoteTools(server: McpServer, props: Props, config: To
 			description:
 				"Preview edits to a OneNote page without writing. Only pages in writable notebooks/sections can be edited (see get_write_access). " +
 				"Allowed: append (to end of page or end of a div/ul/ol), prepend (start of a div/ul/ol), insert (before/after a paragraph, heading or list item), " +
-				"replace (one element by its id) and set_title. No deletes, no moves, no tables, no images. " +
+				"replace (one element by its id) and set_title. To change the page title use set_title (the title has no element id in get_page html). No deletes, no moves, no tables, no images. " +
 				"Returns a before/after preview and a confirmToken. Show the preview to the user, and only after they agree call apply_page_update " +
 				"with exactly the same pageId and changes plus the confirmToken.",
 			inputSchema: z.object({
