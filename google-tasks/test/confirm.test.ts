@@ -1,4 +1,4 @@
-// update_task・complete_task が人の確認（elicitation）を経ないと書き込まず、add_task は確認しないことを、
+// update_task が人の確認（elicitation）を経ないと書き込まず、add_task・complete_task は確認しないことを、
 // 実際の MCP ハンドラーとクライアント（プロトコル 2026-07-28 / 2025-11-25）でつないで確かめる
 import type { Props } from "@mcp-connectors/auth";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -71,11 +71,15 @@ describe("既存のタスクを変える前の人の確認", () => {
 		expect(writes).toEqual([{ method: "PATCH", body: { title: "豆乳を買う", notes: null } }]);
 	});
 
-	it("complete_task は「完了にする」を選んだときだけ書き込む", async () => {
-		const { client, asked } = await connect({ modern: true, elicit: approve("完了にする") });
+	it("complete_task は確認なしで完了にする・未完了に戻す", async () => {
+		const { client, asked } = await connect({ modern: true, elicit: approve("やめる") });
 		await call(client, "complete_task", { taskId: "t1" });
-		expect(asked[0]).toContain("「牛乳を買う」を完了にします");
-		expect(writes).toEqual([{ method: "PATCH", body: { status: "completed" } }]);
+		await call(client, "complete_task", { taskId: "t1", completed: false });
+		expect(asked).toHaveLength(0);
+		expect(writes).toEqual([
+			{ method: "PATCH", body: { status: "completed" } },
+			{ method: "PATCH", body: { status: "needsAction", completed: null } },
+		]);
 	});
 
 	it("「やめる」や、断った・閉じたなら書き込まない", async () => {
@@ -85,7 +89,6 @@ describe("既存のタスクを変える前の人の確認", () => {
 		] as ElicitAnswer[]) {
 			const { client } = await connect({ modern: true, elicit: () => answer });
 			expect((await call(client, "update_task", { taskId: "t1", title: "x" })).text).toContain("変更しませんでした");
-			expect((await call(client, "complete_task", { taskId: "t1" })).text).toContain("変更しませんでした");
 		}
 		expect(writes).toHaveLength(0);
 	});
@@ -93,7 +96,7 @@ describe("既存のタスクを変える前の人の確認", () => {
 	it("確認フォームを出せないクライアントからは書き込まない", async () => {
 		for (const modern of [true, false]) {
 			const { client } = await connect({ modern });
-			const r = await call(client, "complete_task", { taskId: "t1" });
+			const r = await call(client, "update_task", { taskId: "t1", title: "x" });
 			expect(r.isError).toBe(true);
 			expect(r.text).toContain("確認フォームを出せない");
 		}
@@ -102,7 +105,7 @@ describe("既存のタスクを変える前の人の確認", () => {
 
 	it("EDIT_CONFIRMATION=off なら確認なしで書き込む", async () => {
 		const { client, asked } = await connect({ modern: true, mode: "off", elicit: approve("やめる") });
-		await call(client, "complete_task", { taskId: "t1" });
+		await call(client, "update_task", { taskId: "t1", title: "x" });
 		expect(asked).toHaveLength(0);
 		expect(writes).toHaveLength(1);
 	});
@@ -123,6 +126,6 @@ describe("既存のタスクを変える前の人の確認", () => {
 		expect(byName.list_tasks?.readOnlyHint).toBe(true);
 		expect(byName.add_task?.destructiveHint).toBe(false);
 		expect(byName.update_task?.destructiveHint).toBe(true);
-		expect(byName.complete_task?.destructiveHint).toBe(true);
+		expect(byName.complete_task?.destructiveHint).toBe(false);
 	});
 });

@@ -19,9 +19,9 @@
     // 読み書きを許す ToDo リストの id（list_tasklists で分かる）をカンマ区切りで。
     // 空ならすべてのリストを使える。本番の値は wrangler.local.jsonc に入る
     "ALLOWED_TASKLIST_IDS": "",
-    // 既存のタスクを変える前（update_task・complete_task）に人の確認を取るか。
+    // タスクの中身を書き換える前（update_task）に人の確認を取るか。
     // "require"（既定）は claude.ai に確認フォームを出してもらい、同意されたときだけ変更する。
-    // "off" は確認なしで変更する。add_task（新しいタスクを足すだけ）はどちらでも確認しない
+    // "off" は確認なしで変更する。add_task と complete_task はどちらでも確認しない
     "EDIT_CONFIRMATION": "require"
   },
   /**

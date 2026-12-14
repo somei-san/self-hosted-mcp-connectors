@@ -4,9 +4,9 @@
  *   書き込み：add_task、update_task、complete_task（未完了に戻すのも可）
  * 削除のツールは置かない。ALLOWED_TASKLIST_IDS を入れると、そのリストだけを読み書きできる。
  *
- * 既存のタスクを変える update_task と complete_task は、実行の前にクライアント（claude.ai）に確認フォームを
- * 出してもらい、人が「実行する」側を選んだときだけ書き込む（EDIT_CONFIRMATION=off で確認なし）。
- * add_task は新しいタスクを足すだけなので確認しない。
+ * タスクの中身を書き換える update_task は、実行の前にクライアント（claude.ai）に確認フォームを
+ * 出してもらい、人が「変更する」を選んだときだけ書き込む（EDIT_CONFIRMATION=off で確認なし）。
+ * add_task（新しいタスクを足すだけ）と complete_task（未完了に戻せる）は確認しない。
  */
 import type { Props } from "@mcp-connectors/auth";
 import { type ConfirmContext, confirmWithUser } from "@mcp-connectors/auth/confirm";
@@ -27,7 +27,7 @@ import {
 export type ToolConfig = {
 	ALLOWED_TASKLIST_IDS?: string;
 	/**
-	 * 既存のタスクを変える前（update_task・complete_task）に人の確認を取るか。
+	 * タスクの中身を書き換える前（update_task）に人の確認を取るか。
 	 * "require"（既定）：確認フォームで同意されたときだけ書き込む。確認フォームを出せないクライアントからは書き込まない
 	 * "off"：確認なしで書き込む
 	 */
@@ -37,6 +37,7 @@ export type ToolConfig = {
 const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
 const EDIT = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } as const;
+const COMPLETE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
 
 type Summary = ReturnType<typeof summarizeTask>;
 const describeTask = (t: Summary) =>
@@ -208,26 +209,17 @@ export function registerTasksTools(server: McpServer, props: Props, config: Tool
 	server.registerTool(
 		"complete_task",
 		{
-			annotations: EDIT,
-			description:
-				"Mark a task as completed, or reopen it with completed=false. " +
-				"The server asks the user to confirm in a form; nothing is changed unless they approve.",
+			annotations: COMPLETE,
+			description: "Mark a task as completed, or reopen it with completed=false.",
 			inputSchema: z.object({
 				tasklistId: tasklistIdSchema,
 				taskId: z.string(),
 				completed: z.boolean().default(true),
 			}),
 		},
-		async ({ tasklistId, taskId, completed }, ctx) =>
+		async ({ tasklistId, taskId, completed }) =>
 			run(async () => {
 				assertAllowed(tasklistId);
-				const current = summarizeTask(await getTask(token(), tasklistId, taskId));
-				const stop = confirmEdit(
-					ctx as ConfirmContext,
-					`Google ToDo のタスク「${current.title || "（タイトルなし）"}」を${completed ? "完了にします" : "未完了に戻します"}。`,
-					completed ? "完了にする" : "未完了に戻す",
-				);
-				if (stop) return stop;
 				const patch: TaskPatch = completed
 					? { status: "completed" }
 					: { status: "needsAction", completed: null };
