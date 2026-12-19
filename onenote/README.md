@@ -95,19 +95,29 @@ KV、Azure のアプリ登録、シークレットは [infra/](../infra/README.m
 
 Terraform を使わずに作る場合の手順です。
 
-1. `cp wrangler.jsonc wrangler.local.jsonc`（コミットしないファイル）。KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.local.jsonc` の `<Add-KV-ID>` に入れ、`npm run deploy` で URL を確かめる。
+1. `cp wrangler.jsonc wrangler.local.jsonc`（コミットしないファイル）。KV：`npx wrangler kv namespace create OAUTH_KV` の id を `wrangler.local.jsonc` の `<Add-KV-ID>` に入れる。公開 URL は `https://onenote-mcp.<サブドメイン>.workers.dev` になる。
 2. [Azure ポータルの「アプリの登録」](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) で新規登録。
    アカウントの種類は「個人用 Microsoft アカウントのみ」、リダイレクト URI は種類「Web」で `https://onenote-mcp.<サブドメイン>.workers.dev/callback`（ローカル用に `http://localhost:8788/callback` も）。
 3. 「証明書とシークレット」で新しいクライアントシークレットを作り、**値** を控える。「API のアクセス許可」で Microsoft Graph の委任されたアクセス許可 `Notes.ReadWrite`、`offline_access`、`User.Read`、`openid`、`profile` を追加。
-4. `wrangler.local.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットを入れてデプロイ。
+4. `wrangler.local.jsonc` の `MCP_RESOURCE` を `https://onenote-mcp.<サブドメイン>.workers.dev/mcp` にし、シークレットと一緒にデプロイする。
+
+新しい Worker は、必須のシークレットが無いとデプロイできず、存在する前に `wrangler secret put` もできません。初回は、シークレットを書いたファイル `.env.deploy`（`.gitignore` 済み）をデプロイと一緒に渡し、終わったら消します。
 
 ```sh
-npx wrangler secret put MS_CLIENT_ID -c wrangler.local.jsonc
-npx wrangler secret put MS_CLIENT_SECRET -c wrangler.local.jsonc
-openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY -c wrangler.local.jsonc
-npx wrangler secret put ALLOWED_USERS -c wrangler.local.jsonc   # 例：you@example.com
-npm run deploy
+touch .env.deploy && chmod 600 .env.deploy
+echo "COOKIE_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env.deploy
+# エディタで .env.deploy に MS_CLIENT_ID・MS_CLIENT_SECRET・ALLOWED_USERS を1行ずつ足す（下の例）
+npm run deploy -- --secrets-file .env.deploy
+rm .env.deploy
 ```
+
+```dotenv
+MS_CLIENT_ID=<アプリケーション (クライアント) ID>
+MS_CLIENT_SECRET=<クライアントシークレットの値>
+ALLOWED_USERS=<ログインを許す Microsoft アカウントのメールアドレス（カンマ区切り）>
+```
+
+値に `$` があるときは `\$` と書きます（変数として展開されるため）。2回目以降に1つだけ変えるときは `npx wrangler secret put <名前> -c wrangler.local.jsonc` が使えます。
 
 ### 4. claude.ai に追加
 
