@@ -106,13 +106,26 @@ cd discord
 cp wrangler.jsonc wrangler.local.jsonc             # コミットしないファイル
 npx wrangler kv namespace create OAUTH_KV          # 出た id を wrangler.local.jsonc の <Add-KV-ID> に
 # wrangler.local.jsonc の MCP_RESOURCE と ALLOWED_CHANNEL_IDS（または ALLOWED_GUILD_IDS）を書く
-npm run deploy
-npx wrangler secret put DISCORD_CLIENT_ID -c wrangler.local.jsonc
-npx wrangler secret put DISCORD_CLIENT_SECRET -c wrangler.local.jsonc
-npx wrangler secret put DISCORD_BOT_TOKEN -c wrangler.local.jsonc
-openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY -c wrangler.local.jsonc
-npx wrangler secret put ALLOWED_USERS -c wrangler.local.jsonc   # 自分のユーザー ID
 ```
+
+新しい Worker は、必須のシークレットが無いとデプロイできず、存在する前に `wrangler secret put` もできません。初回は、シークレットを書いたファイル `.env.deploy`（`.gitignore` 済み）をデプロイと一緒に渡し、終わったら消します。
+
+```sh
+touch .env.deploy && chmod 600 .env.deploy
+echo "COOKIE_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env.deploy
+# エディタで .env.deploy に DISCORD_CLIENT_ID・DISCORD_CLIENT_SECRET・DISCORD_BOT_TOKEN・ALLOWED_USERS を1行ずつ足す（下の例）
+npm run deploy -- --secrets-file .env.deploy
+rm .env.deploy
+```
+
+```dotenv
+DISCORD_CLIENT_ID=<Application ID>
+DISCORD_CLIENT_SECRET=<Client Secret>
+DISCORD_BOT_TOKEN=<Bot のトークン>
+ALLOWED_USERS=<自分のユーザー ID（カンマ区切り）>
+```
+
+値に `$` があるときは `\$` と書きます（変数として展開されるため）。2回目以降に1つだけ変えるときは `npx wrangler secret put <名前> -c wrangler.local.jsonc` が使えます。
 
 Bot の招待 URL は `https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot&permissions=274877975552` です。
 

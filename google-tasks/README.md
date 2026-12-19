@@ -102,12 +102,25 @@ cd google-tasks
 cp wrangler.jsonc wrangler.local.jsonc             # コミットしないファイル
 npx wrangler kv namespace create OAUTH_KV          # 出た id を wrangler.local.jsonc の <Add-KV-ID> に
 # wrangler.local.jsonc の MCP_RESOURCE を https://google-tasks-mcp.<サブドメイン>.workers.dev/mcp に
-npm run deploy
-npx wrangler secret put GOOGLE_CLIENT_ID -c wrangler.local.jsonc
-npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.local.jsonc
-openssl rand -hex 32 | npx wrangler secret put COOKIE_ENCRYPTION_KEY -c wrangler.local.jsonc
-npx wrangler secret put ALLOWED_USERS -c wrangler.local.jsonc   # 例：you@gmail.com
 ```
+
+新しい Worker は、必須のシークレットが無いとデプロイできず、存在する前に `wrangler secret put` もできません。初回は、シークレットを書いたファイル `.env.deploy`（`.gitignore` 済み）をデプロイと一緒に渡し、終わったら消します。
+
+```sh
+touch .env.deploy && chmod 600 .env.deploy
+echo "COOKIE_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env.deploy
+# エディタで .env.deploy に GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET・ALLOWED_USERS を1行ずつ足す（下の例）
+npm run deploy -- --secrets-file .env.deploy
+rm .env.deploy
+```
+
+```dotenv
+GOOGLE_CLIENT_ID=<OAuth クライアント ID>
+GOOGLE_CLIENT_SECRET=<クライアントシークレット>
+ALLOWED_USERS=<ログインを許す Google アカウントのメールアドレス（カンマ区切り）>
+```
+
+値に `$` があるときは `\$` と書きます（変数として展開されるため）。2回目以降に1つだけ変えるときは `npx wrangler secret put <名前> -c wrangler.local.jsonc` が使えます。
 
 ## 取り消し
 

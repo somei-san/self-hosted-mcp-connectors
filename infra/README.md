@@ -118,4 +118,4 @@ Client ID だけを tfvars に入れ、Client Secret と Bot のトークンは 
 ## 別のコネクタを足すとき
 
 `main.tf` に `modules/worker-storage` を使う module を1つ足せば、KV と Cookie 鍵ができます（`google_tasks` と同じく、変数が null なら作らない形にする）。
-上流のアプリ登録が Terraform で作れないサービス（Discord など）は手作業にし、クライアントIDとシークレットは `wrangler secret put` で直接入れます。
+上流のアプリ登録が Terraform で作れないサービス（Discord など）は手作業にし、クライアントIDとシークレットは同期スクリプトで入力を求め、`wrangler deploy --secrets-file` でデプロイと一緒に Worker のシークレットへ入れます（`infra/scripts/lib-secrets.sh`）。
