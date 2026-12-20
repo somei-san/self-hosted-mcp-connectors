@@ -1,4 +1,6 @@
 # 型チェック・テスト・Terraform の検証。実環境へのデプロイはしない。
+# main は「CI の結果」が成功しないとマージできない（ブランチ保護の必須のチェック）。
+# ジョブを足したら、result の needs にも足す。
 name: CI
 
 on:
@@ -40,3 +42,18 @@ jobs:
       - run: terraform validate
       # モックのプロバイダーで動くので、クラウドの認証情報は要らない
       - run: terraform test
+
+  # 必須のチェックをこの 1 つにまとめる。ジョブを足しても、ブランチ保護の設定を変えずに済む
+  result:
+    name: CI の結果
+    needs: [node, infra]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: すべてのジョブが通ったかを確かめる
+        env:
+          NODE: ${{ needs.node.result }}
+          INFRA: ${{ needs.infra.result }}
+        run: |
+          echo "node=$NODE infra=$INFRA"
+          [ "$NODE" = success ] && [ "$INFRA" = success ]
