@@ -209,6 +209,32 @@ describe("post_message", () => {
 		expect(post?.files?.[2].text).toBe("# 今日");
 	});
 
+	it("SVG は画像（PNG）にして添付する", async () => {
+		const { server, call } = fakeServer();
+		const rendered: { svg: string; width?: number }[] = [];
+		registerDiscordTools(server, props, config, {
+			renderSvg: async (svg, opts) => {
+				rendered.push({ svg, width: opts?.width });
+				return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+			},
+		});
+		const res = await call("post_message", {
+			channelId: "11111",
+			content: "グラフです",
+			attachments: [{ svg: "<svg></svg>", filename: "chart.svg", width: 800 }, { svg: "<svg></svg>" }],
+		});
+		expect(res.isError).toBeUndefined();
+		expect(rendered).toEqual([
+			{ svg: "<svg></svg>", width: 800 },
+			{ svg: "<svg></svg>", width: undefined },
+		]);
+		const post = requests.find((r) => r.method === "POST");
+		expect(post?.files?.map((f) => [f.name, f.type])).toEqual([
+			["chart.png", "image/png"],
+			["image.png", "image/png"],
+		]);
+	});
+
 	it("ファイルが取れない・大きすぎる・指定があいまいなら投稿しない", async () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, config);

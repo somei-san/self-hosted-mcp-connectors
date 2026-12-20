@@ -22,7 +22,9 @@ claude.ai から、**許可した Discord のサーバー・チャンネル** �
 - 投稿は新しいメッセージを足すだけで、既存のメッセージの編集・削除はしないため、**確認なしで投稿します**（定期実行のタスクなど、人が答えられない場面からも投稿できます）。許可したサーバー・チャンネルの外には投稿しません。投稿の前に毎回確認したい場合は、Worker の変数 `POST_CONFIRMATION` を `require` にすると、claude.ai に確認フォーム（チャンネル名と投稿する文）を出してもらい、「投稿する」を選んだときだけ投稿します。
 - 投稿は **Bot の名前** で行われます（自分の名前では投稿できません。Discord はユーザーの代わりに投稿する権限を外部アプリに出していないため）。
 - 投稿のメンションは **通知します**（`@everyone`・`@here`・ロール・ユーザー、返信先の人）。ユーザーとロールは `<@ユーザーID>`・`<@&ロールID>` の形で書く必要があり、`find_mentions` で探せます。`@everyone`・`@here`・ロールへの通知には、Bot に「@everyone、@here、すべてのロールにメンション」の権限が要ります。
-- ファイルの添付：claude.ai からコネクタへ渡せるのは文字だけなので、ファイルの中身は **URL**（Worker が取ってくる）・**base64**・**テキスト** のどれかで渡します。チャットに貼った画像は、Claude が中身を base64 にできる大きさなら送れますが、大きな画像は公開 URL で渡すのが確実です。Worker が受け取るのは合計25MBまでで、実際に送れる大きさは Discord 側の上限で決まります。
+- ファイルの添付：claude.ai からコネクタへ渡せるのは文字だけなので、ファイルの中身は **URL**（Worker が取ってくる）・**base64**・**テキスト**・**SVG** のどれかで渡します。Worker が受け取るのは合計25MBまでで、実際に送れる大きさは Discord 側の上限で決まります。
+  - チャットに貼った画像は、Claude がそのデータをコネクタへ渡す手段が無いため、ほぼ送れません（base64 は Claude が文字を書き出すので数KBまで）。公開 URL にして渡します。
+  - グラフや図は、Claude が SVG で描いて `svg` に渡すと、Worker の中で PNG の画像にして添付します（[resvg](https://github.com/yisibl/resvg-js) の wasm）。SVG の中身は外のサービスへ送りません。日本語の文字は Noto Sans JP で描き、そのフォントのファイルだけを Google Fonts から取ってきます。既定の大きさは SVG の2倍（幅1200pxまで）、`width` で変えられます（4096pxまで）。SVG の中の外部の画像（`<image href="https://...">`）は描きません。
 - メッセージの編集・削除のツールはありません。
 - ログインできるのは `ALLOWED_USERS`（シークレット）に入れた Discord のユーザーだけです。ユーザー ID（数字、変わらない）で入れるのがおすすめです。
 
@@ -52,7 +54,8 @@ src/
   discord.ts       Discord ログインの設定（URL・scope・ユーザー情報・許可の判定）
   discord-api.ts   Discord API の薄いラッパー（Bot のトークンで呼ぶ）
   rules.ts         チャンネルの許可・投稿内容のチェック・メッセージの整形
-  attachments.ts   添付ファイルを URL・base64・テキストから作る
+  attachments.ts   添付ファイルを URL・base64・テキスト・SVG から作る
+  svg.ts           SVG を PNG にする（resvg の wasm、フォントは Noto Sans JP）
   tools.ts         MCP ツール定義
 test/              vitest（npm test）
 ```
