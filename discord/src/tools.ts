@@ -24,6 +24,7 @@ import {
 	searchGuildMembers,
 	TEXT_CHANNEL_TYPES,
 } from "./discord-api";
+import type { SvgRenderer } from "./svg";
 import { isChannelAllowed, isEmpty, MAX_CONTENT, parseAllowlist, summarizeMessages, validateContent } from "./rules";
 
 /** ツールが使う設定（Env のうち必要なものだけ） */
@@ -61,7 +62,10 @@ async function run<T>(fn: () => Promise<T>) {
 
 const snowflake = z.string().regex(/^\d{5,25}$/, "Discord の id（数字）");
 
-export function registerDiscordTools(server: McpServer, _props: Props, config: ToolConfig) {
+/** ツールが使う外の機能（テストで差し替える） */
+export type ToolDeps = { renderSvg?: SvgRenderer };
+
+export function registerDiscordTools(server: McpServer, _props: Props, config: ToolConfig, deps: ToolDeps = {}) {
 	const bot = config.DISCORD_BOT_TOKEN;
 	const requireConfirmation = config.POST_CONFIRMATION?.trim() === "require";
 	const allow = parseAllowlist(config);
@@ -182,7 +186,15 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 		filename: z.string().max(100).optional().describe("File name with extension, e.g. photo.png. Taken from the URL if omitted"),
 		url: z.string().url().optional().describe("Public http(s) URL the connector downloads the file from"),
 		base64: z.string().optional().describe("File content in base64 (a data: URL is also accepted)"),
-		text: z.string().optional().describe("Text file content (e.g. .md, .csv, .svg)"),
+		text: z.string().optional().describe("Text file content (e.g. .md, .csv). Attached as is"),
+		svg: z
+			.string()
+			.optional()
+			.describe(
+				"SVG markup to attach as a PNG image (converted inside the connector, nothing is sent to other services). " +
+					"Use this to post charts or diagrams as images. Japanese text is drawn with Noto Sans JP. Give the <svg> a width/height or viewBox",
+			),
+		width: z.number().int().min(16).max(4096).optional().describe("PNG width in px for svg (default: twice the SVG width)"),
 		contentType: z.string().max(100).optional().describe("MIME type, e.g. image/png. Guessed if omitted"),
 		description: z.string().max(1024).optional().describe("Alt text"),
 	});
@@ -194,7 +206,8 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 			description:
 				`Post a message to an allowed Discord channel. It is posted by the connector's bot, not by the user. Max ${MAX_CONTENT} characters. ` +
 				"Mentions are notified: write @everyone, @here, <@userId> or <@&roleId> in content (use find_mentions to get ids). " +
-				`Attach up to ${MAX_ATTACHMENTS} files (images etc.); give each one exactly one of url, base64 or text. ` +
+				`Attach up to ${MAX_ATTACHMENTS} files (images etc.); give each one exactly one of url, base64, text or svg. ` +
+				"To post a chart or diagram as an image, draw it as SVG and pass it in svg (it is converted to PNG). " +
 				"Only call this when the user asked to post. Pass replyToMessageId to reply to a message (the author is notified).",
 			inputSchema: z.object({
 				channelId: snowflake.describe("Channel id from list_channels"),
@@ -208,7 +221,7 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 				const ch = await loadAllowedChannel(channelId);
 				const hasFiles = !!attachments?.length;
 				if (!hasFiles) validateContent(content ?? "");
-				const files = hasFiles ? await resolveAttachments(attachments as AttachmentInput[]) : [];
+				const files = hasFiles ? await resolveAttachments(attachments as AttachmentInput[], fetch, deps.renderSvg) : [];
 				if (requireConfirmation) {
 					const fileList = files.length ? `\n\n添付：${files.map((f) => f.filename).join("、")}` : "";
 					const confirm = confirmWithUser(
