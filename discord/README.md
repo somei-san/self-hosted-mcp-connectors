@@ -24,7 +24,7 @@ claude.ai から、**許可した Discord のサーバー・チャンネル** �
 - 投稿のメンションは **通知します**（`@everyone`・`@here`・ロール・ユーザー、返信先の人）。ユーザーとロールは `<@ユーザーID>`・`<@&ロールID>` の形で書く必要があり、`find_mentions` で探せます。`@everyone`・`@here`・ロールへの通知には、Bot に「@everyone、@here、すべてのロールにメンション」の権限が要ります。
 - ファイルの添付：claude.ai からコネクタへ渡せるのは文字だけなので、ファイルの中身は **URL**（Worker が取ってくる）・**base64**・**テキスト**・**SVG** のどれかで渡します。Worker が受け取るのは合計25MBまでで、実際に送れる大きさは Discord 側の上限で決まります。
   - チャットに貼った画像は、Claude がそのデータをコネクタへ渡す手段が無いため、ほぼ送れません（base64 は Claude が文字を書き出すので数KBまで）。公開 URL にして渡します。
-  - グラフや図は、Claude が SVG で描いて `svg` に渡すと、Worker の中で PNG の画像にして添付します（[resvg](https://github.com/thx/resvg-js) の wasm）。SVG の中身は外のサービスへ送りません。日本語の文字は Noto Sans JP で描き、そのフォントのファイルだけを Google Fonts から取ってきます。既定の大きさは SVG の2倍（幅1200pxまで）、`width` で変えられます（4096pxまで）。SVG の中の外部の画像（`<image href="https://...">`）は描きません。
+  - グラフや図は、Claude が SVG で描いて `svg` に渡すと、Worker の中で PNG の画像にして添付します（[resvg](https://github.com/yisibl/resvg-js) の wasm）。SVG の中身は外のサービスへ送りません。日本語の文字は Noto Sans JP で描き、そのフォントのファイルだけを Google Fonts から取ってきます。既定の大きさは SVG の2倍（幅1200pxまで）、`width` で変えられます（4096pxまで）。SVG の中の外部の画像（`<image href="https://...">`）は描きません。
 - メッセージの編集・削除のツールはありません。
 - ログインできるのは `ALLOWED_USERS`（シークレット）に入れた Discord のユーザーだけです。ユーザー ID（数字、変わらない）で入れるのがおすすめです。
 
