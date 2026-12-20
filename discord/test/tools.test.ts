@@ -86,7 +86,7 @@ beforeEach(() => {
 		if (pathname === "/guilds/90000/roles")
 			return j([
 				{ id: "90000", name: "@everyone" },
-				{ id: "70001", name: "筋トレ部" },
+				{ id: "70001", name: "お知らせ係" },
 				{ id: "70002", name: "管理" },
 			]);
 		if (pathname === "/guilds/90000/members/search")
@@ -183,7 +183,7 @@ describe("post_message", () => {
 		const res = await call("post_message", {
 			channelId: "11111",
 			attachments: [
-				{ url: "https://example.com/photos/menu.png", description: "メニュー" },
+				{ url: "https://example.com/photos/sample.png", description: "サンプル" },
 				{ base64: "data:image/png;base64,aGVsbG8=", filename: "b" },
 				{ text: "# 今日", filename: "memo.md" },
 			],
@@ -195,13 +195,13 @@ describe("post_message", () => {
 		expect(post?.body).toEqual({
 			allowed_mentions: { parse: ["everyone", "roles", "users"], replied_user: true },
 			attachments: [
-				{ id: 0, filename: "menu.png", description: "メニュー" },
+				{ id: 0, filename: "sample.png", description: "サンプル" },
 				{ id: 1, filename: "b.png" },
 				{ id: 2, filename: "memo.md" },
 			],
 		});
 		expect(post?.files?.map((f) => [f.field, f.name, f.type])).toEqual([
-			["files[0]", "menu.png", "image/png"],
+			["files[0]", "sample.png", "image/png"],
 			["files[1]", "b.png", "image/png"],
 			["files[2]", "memo.md", "text/markdown; charset=utf-8"],
 		]);
@@ -244,12 +244,12 @@ describe("find_mentions", () => {
 	it("メンバーとロールを探し、メンションの書き方を返す", async () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, config);
-		const res = await call("find_mentions", { channelId: "11111", query: "筋トレ" });
+		const res = await call("find_mentions", { channelId: "11111", query: "お知らせ" });
 		expect(JSON.parse(res.content[0].text)).toEqual({
 			users: [{ name: "ぼぶ", username: "bob", id: "50001", mention: "<@50001>" }],
-			roles: [{ name: "筋トレ部", id: "70001", mention: "<@&70001>" }],
+			roles: [{ name: "お知らせ係", id: "70001", mention: "<@&70001>" }],
 		});
-		expect(requests.some((r) => r.path === "/guilds/90000/members/search?query=%E7%AD%8B%E3%83%88%E3%83%AC&limit=20")).toBe(true);
+		expect(requests.some((r) => r.path === "/guilds/90000/members/search?query=%E3%81%8A%E7%9F%A5%E3%82%89%E3%81%9B&limit=20")).toBe(true);
 	});
 
 	it("メンバーを探すのを断られても、ロールは返し、直し方を伝える", async () => {
