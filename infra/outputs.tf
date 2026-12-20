@@ -52,7 +52,7 @@ output "discord" {
     allowed_guilds    = join(",", var.discord.allowed_guild_ids)
     allowed_channels  = join(",", var.discord.allowed_channel_ids)
     # Bot をサーバーに招く URL（チャンネルを見る・メッセージを送信・スレッドで送信・メッセージ履歴を読む）
-    bot_invite_url = "https://discord.com/oauth2/authorize?client_id=${var.discord.discord_client_id}&scope=bot&permissions=274877975552"
+    bot_invite_url = "https://discord.com/oauth2/authorize?client_id=${var.discord.discord_client_id}&scope=bot&permissions=274878139392"
   }
 }
 

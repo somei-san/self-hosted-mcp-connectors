@@ -9,7 +9,7 @@ export default createConnectorWorker<Env>({
 	// MCPクライアントの接続先URL。発行するトークンはこれに結び付く
 	resource: env.MCP_RESOURCE,
 	createServer: (props) => {
-		const server = new McpServer({ name: "discord-mcp", version: "0.1.0" });
+		const server = new McpServer({ name: "discord-mcp", version: "0.2.0" });
 		registerDiscordTools(server, props, env);
 		return server;
 	},

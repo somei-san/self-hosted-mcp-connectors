@@ -1,6 +1,6 @@
 /**
  * Discord の REST API を Bot のトークンで呼ぶ薄いラッパー。
- * 使うのはチャンネル・メッセージの読み取りと、メッセージの投稿だけ。
+ * 使うのはチャンネル・メッセージ・メンバー・ロールの読み取りと、メッセージの投稿（添付ファイル付きも）だけ。
  * https://discord.com/developers/docs/resources/message
  */
 import { DISCORD_API } from "./discord";
@@ -33,6 +33,7 @@ export type Message = {
 	timestamp: string;
 	edited_timestamp?: string | null;
 	author: { id: string; username: string; global_name?: string | null; bot?: boolean };
+	mentions?: { id: string; username: string; global_name?: string | null }[];
 	attachments?: { filename: string; url: string }[];
 	embeds?: { title?: string; description?: string }[];
 	referenced_message?: Message | null;
@@ -54,7 +55,8 @@ async function call<T>(botToken: string, path: string, init: RequestInit = {}): 
 		headers: {
 			...(init.headers as Record<string, string>),
 			Authorization: `Bot ${botToken}`,
-			...(init.body ? { "Content-Type": "application/json" } : {}),
+			// FormData のときは fetch が multipart の境界つきで Content-Type を付ける
+			...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
 		},
 	});
 	if (!resp.ok) {
@@ -92,18 +94,60 @@ export function listMessages(botToken: string, channelId: string, opts: ListMess
 	return call<Message[]>(botToken, `/channels/${enc(channelId)}/messages?${q}`);
 }
 
-export type NewMessage = { content: string; replyToMessageId?: string };
+export type Member = {
+	user: { id: string; username: string; global_name?: string | null; bot?: boolean };
+	nick?: string | null;
+};
+
+export type Role = { id: string; name: string; managed?: boolean };
+
+/** ユーザー名・ニックネームの前方一致で探す */
+export function searchGuildMembers(botToken: string, guildId: string, query: string, limit = 20): Promise<Member[]> {
+	const q = new URLSearchParams({ query, limit: String(limit) });
+	return call<Member[]>(botToken, `/guilds/${enc(guildId)}/members/search?${q}`);
+}
+
+export function listGuildRoles(botToken: string, guildId: string): Promise<Role[]> {
+	return call<Role[]>(botToken, `/guilds/${enc(guildId)}/roles`);
+}
+
+export type NewAttachment = { filename: string; data: Uint8Array; contentType?: string; description?: string };
+
+export type NewMessage = { content?: string; replyToMessageId?: string; attachments?: NewAttachment[] };
+
+/** 投稿の本文（JSON）。添付があるときは payload_json として multipart で送る */
+export function messagePayload(msg: NewMessage) {
+	return {
+		...(msg.content ? { content: msg.content } : {}),
+		// @everyone・@here・ロール・ユーザーへのメンションも、返信先の人も、通知する
+		allowed_mentions: { parse: ["everyone", "roles", "users"], replied_user: true },
+		...(msg.replyToMessageId
+			? { message_reference: { message_id: msg.replyToMessageId, fail_if_not_exists: false } }
+			: {}),
+		...(msg.attachments?.length
+			? {
+					attachments: msg.attachments.map((a, i) => ({
+						id: i,
+						filename: a.filename,
+						...(a.description ? { description: a.description } : {}),
+					})),
+				}
+			: {}),
+	};
+}
 
 export function createMessage(botToken: string, channelId: string, msg: NewMessage): Promise<Message> {
-	return call<Message>(botToken, `/channels/${enc(channelId)}/messages`, {
-		method: "POST",
-		body: JSON.stringify({
-			content: msg.content,
-			// @everyone・@here・ロールやユーザーへのメンションで誰かに通知が飛ばないようにする
-			allowed_mentions: { parse: [] },
-			...(msg.replyToMessageId
-				? { message_reference: { message_id: msg.replyToMessageId, fail_if_not_exists: false } }
-				: {}),
-		}),
-	});
+	const payload = messagePayload(msg);
+	let body: string | FormData;
+	if (msg.attachments?.length) {
+		const form = new FormData();
+		form.append("payload_json", JSON.stringify(payload));
+		msg.attachments.forEach((a, i) => {
+			form.append(`files[${i}]`, new Blob([a.data], { type: a.contentType || "application/octet-stream" }), a.filename);
+		});
+		body = form;
+	} else {
+		body = JSON.stringify(payload);
+	}
+	return call<Message>(botToken, `/channels/${enc(channelId)}/messages`, { method: "POST", body });
 }

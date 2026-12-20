@@ -1,7 +1,8 @@
 /**
- * Discord のツール：list_channels、read_messages、post_message。
+ * Discord のツール：list_channels、read_messages、find_mentions、post_message。
  * どれも許可したサーバー・チャンネル（ALLOWED_GUILD_IDS・ALLOWED_CHANNEL_IDS）の中だけで動く。
- * どちらも空なら、ツールは何も返さず断る。投稿は Bot の名前で行われ、メンションの通知は飛ばさない。
+ * どちらも空なら、ツールは何も返さず断る。投稿は Bot の名前で行われ、メンション（@everyone・@here・ロール・ユーザー）は通知する。
+ * 投稿にはファイル（画像など）を付けられる。中身は URL・base64・テキストで受け取る（attachments.ts）。
  * 投稿は新しいメッセージを足すだけ（既存のメッセージの編集・削除はしない）なので、既定では確認なしで投稿する。
  * POST_CONFIRMATION=require にすると、投稿の前にクライアント（claude.ai）に確認フォームを出してもらい、
  * 人が「投稿する」を選んだときだけ投稿する。
@@ -10,6 +11,7 @@ import type { Props } from "@mcp-connectors/auth";
 import { confirmWithUser } from "@mcp-connectors/auth/confirm";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { type AttachmentInput, MAX_ATTACHMENTS, resolveAttachments } from "./attachments";
 import {
 	type Channel,
 	createMessage,
@@ -17,7 +19,9 @@ import {
 	getChannel,
 	getGuild,
 	listGuildChannels,
+	listGuildRoles,
 	listMessages,
+	searchGuildMembers,
 	TEXT_CHANNEL_TYPES,
 } from "./discord-api";
 import { isChannelAllowed, isEmpty, MAX_CONTENT, parseAllowlist, summarizeMessages, validateContent } from "./rules";
@@ -46,7 +50,8 @@ async function run<T>(fn: () => Promise<T>) {
 	} catch (e) {
 		const msg =
 			e instanceof DiscordApiError && (e.status === 401 || e.status === 403)
-				? `Discord に断られました（${e.status}）。Bot のトークン、Bot がそのサーバーに入っているか、チャンネルの権限（チャンネルを見る・メッセージ履歴を読む・メッセージを送信）を確かめてください。`
+				? `Discord に断られました（${e.status}）。Bot のトークン、Bot がそのサーバーに入っているか、チャンネルの権限（チャンネルを見る・メッセージ履歴を読む・メッセージを送信・ファイルを添付・@everyone・@here・すべてのロールにメンション）を確かめてください。` +
+					(e.message ? `\n${e.message}` : "")
 				: e instanceof Error
 					? e.message
 					: String(e);
@@ -132,28 +137,84 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 	);
 
 	server.registerTool(
+		"find_mentions",
+		{
+			annotations: READ_ONLY,
+			description:
+				"Find users and roles to mention in a post, in the server of an allowed channel. " +
+				"Searches members by the start of their username or server nickname, and roles by name. " +
+				"Returns the mention text to put in post_message content (<@userId> for a user, <@&roleId> for a role). " +
+				"@everyone and @here need no lookup.",
+			inputSchema: z.object({
+				channelId: snowflake.describe("Channel id from list_channels (its server is searched)"),
+				query: z.string().min(1).max(100).describe("Start of the username / nickname, or part of the role name"),
+			}),
+		},
+		async ({ channelId, query }) =>
+			run(async () => {
+				const ch = await loadAllowedChannel(channelId);
+				const guildId = ch.guild_id as string;
+				const q = query.toLowerCase();
+				const roles = (await listGuildRoles(bot, guildId))
+					.filter((r) => r.name !== "@everyone" && r.name.toLowerCase().includes(q))
+					.map((r) => ({ name: r.name, id: r.id, mention: `<@&${r.id}>` }));
+				let users: { name: string; username: string; id: string; mention: string; bot?: true }[] = [];
+				let usersNote: string | undefined;
+				try {
+					users = (await searchGuildMembers(bot, guildId, query)).map((m) => ({
+						name: m.nick || m.user.global_name || m.user.username,
+						username: m.user.username,
+						id: m.user.id,
+						mention: `<@${m.user.id}>`,
+						...(m.user.bot ? { bot: true as const } : {}),
+					}));
+				} catch (e) {
+					if (!(e instanceof DiscordApiError) || e.status !== 403) throw e;
+					usersNote =
+						"メンバーを探せませんでした（Discord に断られました）。Developer Portal の「Bot → Privileged Gateway Intents」で Server Members Intent をオンにしてください。" +
+						"read_messages の authorId からも <@authorId> の形でメンションできます。";
+				}
+				return json({ users, roles, ...(usersNote ? { usersNote } : {}) });
+			}),
+	);
+
+	const attachmentSchema = z.object({
+		filename: z.string().max(100).optional().describe("File name with extension, e.g. photo.png. Taken from the URL if omitted"),
+		url: z.string().url().optional().describe("Public http(s) URL the connector downloads the file from"),
+		base64: z.string().optional().describe("File content in base64 (a data: URL is also accepted)"),
+		text: z.string().optional().describe("Text file content (e.g. .md, .csv, .svg)"),
+		contentType: z.string().max(100).optional().describe("MIME type, e.g. image/png. Guessed if omitted"),
+		description: z.string().max(1024).optional().describe("Alt text"),
+	});
+
+	server.registerTool(
 		"post_message",
 		{
 			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
 			description:
 				`Post a message to an allowed Discord channel. It is posted by the connector's bot, not by the user. Max ${MAX_CONTENT} characters. ` +
-				"Mentions (@everyone, @here, users, roles) are not notified. Only call this when the user asked to post. " +
-				"Pass replyToMessageId to reply to a message.",
+				"Mentions are notified: write @everyone, @here, <@userId> or <@&roleId> in content (use find_mentions to get ids). " +
+				`Attach up to ${MAX_ATTACHMENTS} files (images etc.); give each one exactly one of url, base64 or text. ` +
+				"Only call this when the user asked to post. Pass replyToMessageId to reply to a message (the author is notified).",
 			inputSchema: z.object({
 				channelId: snowflake.describe("Channel id from list_channels"),
-				content: z.string().min(1).max(MAX_CONTENT),
+				content: z.string().max(MAX_CONTENT).optional(),
 				replyToMessageId: snowflake.optional(),
+				attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).optional(),
 			}),
 		},
-		async ({ channelId, content, replyToMessageId }, ctx) =>
+		async ({ channelId, content, replyToMessageId, attachments }, ctx) =>
 			run(async () => {
 				const ch = await loadAllowedChannel(channelId);
-				validateContent(content);
+				const hasFiles = !!attachments?.length;
+				if (!hasFiles) validateContent(content ?? "");
+				const files = hasFiles ? await resolveAttachments(attachments as AttachmentInput[]) : [];
 				if (requireConfirmation) {
+					const fileList = files.length ? `\n\n添付：${files.map((f) => f.filename).join("、")}` : "";
 					const confirm = confirmWithUser(
 						ctx,
 						`Discord の #${ch.name ?? channelId} に、Bot の名前で次の内容を投稿します` +
-							`${replyToMessageId ? "（返信）" : ""}。\n\n${content}`,
+							`${replyToMessageId ? "（返信）" : ""}。\n\n${content ?? ""}${fileList}`,
 						{ key: "confirm_post", question: "この内容で投稿しますか", approve: "投稿する", reject: "やめる" },
 					);
 					if (confirm.kind === "ask") return confirm.result;
@@ -165,8 +226,9 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 						);
 					}
 				}
-				const msg = await createMessage(bot, channelId, { content, replyToMessageId });
-				return text(`#${ch.name} に投稿しました（message id: ${msg.id}）。`);
+				const msg = await createMessage(bot, channelId, { content, replyToMessageId, attachments: files });
+				const attached = msg.attachments?.length ? `、ファイル ${msg.attachments.length} 個` : "";
+				return text(`#${ch.name} に投稿しました（message id: ${msg.id}${attached}）。`);
 			}),
 	);
 }
