@@ -231,6 +231,7 @@ claude.ai の新しいチャットでコネクタを有効にして、ユーザ�
 - 依存はリポジトリ直下で `npm install`。型チェックは `npm run type-check`、テストは `npm test`（全ワークスペース）。
 - Terraform は `infra/` で `terraform fmt -recursive`。`terraform test` はモックで動く（`terraform init -backend=false` のあと）。
 - CI（`.github/workflows/ci.yml`）は上の型チェック・テストと、`terraform fmt -check`・`validate`・`test` を流す。デプロイはしない。
+- main はブランチ保護で、PR を通し、必須のチェック「CI の結果」（ci.yml の `result` ジョブ。全ジョブが通ったときだけ成功）が通らないとマージできない。CI にジョブを足したら `result` の `needs` にも足す。
 - 認証まわりは全コネクタ共通の [packages/auth/](packages/auth/README.md)。各コネクタに書くのは上流の設定とツールだけ。
 - 新しいコネクタを足すときは [infra/README.md の「別のコネクタを足すとき」](infra/README.md#別のコネクタを足すとき)。
 - 既存のデータを消すツールは置かない。書き込みの安全策は [docs/architecture.md](docs/architecture.md#書き込みの安全策)。
