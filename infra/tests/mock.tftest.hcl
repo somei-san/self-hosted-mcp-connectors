@@ -198,7 +198,7 @@ run "discord" {
   }
 
   assert {
-    condition     = output.discord.bot_invite_url == "https://discord.com/oauth2/authorize?client_id=999&scope=bot&permissions=274877975552"
+    condition     = output.discord.bot_invite_url == "https://discord.com/oauth2/authorize?client_id=999&scope=bot&permissions=274878139392"
     error_message = "Bot の招待 URL が想定と違う"
   }
 

@@ -33,19 +33,45 @@ const channels: Record<string, object> = {
 	"22222": { id: "22222", type: 0, guild_id: "90000", name: "雑談", position: 0 },
 };
 
-type Req = { path: string; method: string; body?: Record<string, unknown>; auth: string | null };
+type Req = {
+	path: string;
+	method: string;
+	body?: Record<string, unknown>;
+	files?: { field: string; name: string; type: string; text: string }[];
+	auth: string | null;
+	contentType: string | null;
+};
 let requests: Req[];
 
 beforeEach(() => {
 	requests = [];
 	vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
 		const u = new URL(url);
+		if (u.hostname === "example.com") {
+			if (u.pathname === "/big.png") return new Response("x", { headers: { "Content-Length": String(30 * 1024 * 1024) } });
+			if (u.pathname === "/missing.png") return new Response("no", { status: 404 });
+			return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": "image/png" } });
+		}
 		const pathname = u.pathname.replace("/api/v10", "");
+		let body: Record<string, unknown> | undefined;
+		let files: Req["files"];
+		if (init.body instanceof FormData) {
+			body = JSON.parse(String(init.body.get("payload_json")));
+			files = [];
+			for (const [field, v] of init.body.entries()) {
+				if (typeof v !== "string") files.push({ field, name: v.name, type: v.type, text: await v.text() });
+			}
+		} else if (init.body) {
+			body = JSON.parse(init.body as string);
+		}
+		const headers = new Headers(init.headers);
 		const req: Req = {
 			path: pathname + u.search,
 			method: init.method ?? "GET",
-			body: init.body ? JSON.parse(init.body as string) : undefined,
-			auth: new Headers(init.headers).get("Authorization"),
+			body,
+			files,
+			auth: headers.get("Authorization"),
+			contentType: headers.get("Content-Type"),
 		};
 		requests.push(req);
 		const j = (v: unknown) => new Response(JSON.stringify(v));
@@ -56,7 +82,17 @@ beforeEach(() => {
 				{ id: "300", channel_id: m[1], content: "新しい", timestamp: "t2", author: { id: "a", username: "alice" } },
 				{ id: "299", channel_id: m[1], content: "古い", timestamp: "t1", author: { id: "a", username: "alice" } },
 			]);
-		if (m && req.method === "POST") return j({ id: "301", channel_id: m[1] });
+		if (m && req.method === "POST") return j({ id: "301", channel_id: m[1], attachments: files });
+		if (pathname === "/guilds/90000/roles")
+			return j([
+				{ id: "90000", name: "@everyone" },
+				{ id: "70001", name: "筋トレ部" },
+				{ id: "70002", name: "管理" },
+			]);
+		if (pathname === "/guilds/90000/members/search")
+			return u.searchParams.get("query") === "forbidden"
+				? new Response("Missing Access", { status: 403 })
+				: j([{ user: { id: "50001", username: "bob", global_name: "ボブ" }, nick: "ぼぶ" }]);
 		if (pathname === "/guilds/90000") return j({ id: "90000", name: "マイサーバー" });
 		if (pathname === "/guilds/90000/channels") return j(Object.values(channels));
 		return new Response("not found", { status: 404 });
@@ -111,7 +147,7 @@ describe("read_messages", () => {
 
 describe("post_message", () => {
 	// 確認フォームの流れは confirm.test.ts で、実際のクライアントとつないで確かめる
-	it("既定では確認なしで、メンションの通知を止めて投稿し、返信も付けられる", async () => {
+	it("既定では確認なしで、メンションを通知して投稿し、返信も付けられる", async () => {
 		const { server, call } = fakeServer();
 		registerDiscordTools(server, props, config);
 		const res = await call("post_message", { channelId: "11111", content: "@everyone 今日は脚の日", replyToMessageId: "30000" });
@@ -119,7 +155,7 @@ describe("post_message", () => {
 		const post = requests.find((r) => r.method === "POST");
 		expect(post?.body).toEqual({
 			content: "@everyone 今日は脚の日",
-			allowed_mentions: { parse: [] },
+			allowed_mentions: { parse: ["everyone", "roles", "users"], replied_user: true },
 			message_reference: { message_id: "30000", fail_if_not_exists: false },
 		});
 	});
@@ -141,9 +177,95 @@ describe("post_message", () => {
 		expect(requests.some((r) => r.method === "POST")).toBe(false);
 	});
 
+	it("URL・base64・テキストのファイルを multipart で添付する（本文なしでもよい）", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		const res = await call("post_message", {
+			channelId: "11111",
+			attachments: [
+				{ url: "https://example.com/photos/menu.png", description: "メニュー" },
+				{ base64: "data:image/png;base64,aGVsbG8=", filename: "b" },
+				{ text: "# 今日", filename: "memo.md" },
+			],
+		});
+		expect(res.isError).toBeUndefined();
+		expect(res.content[0].text).toContain("ファイル 3 個");
+		const post = requests.find((r) => r.method === "POST");
+		expect(post?.contentType).toBeNull();
+		expect(post?.body).toEqual({
+			allowed_mentions: { parse: ["everyone", "roles", "users"], replied_user: true },
+			attachments: [
+				{ id: 0, filename: "menu.png", description: "メニュー" },
+				{ id: 1, filename: "b.png" },
+				{ id: 2, filename: "memo.md" },
+			],
+		});
+		expect(post?.files?.map((f) => [f.field, f.name, f.type])).toEqual([
+			["files[0]", "menu.png", "image/png"],
+			["files[1]", "b.png", "image/png"],
+			["files[2]", "memo.md", "text/markdown; charset=utf-8"],
+		]);
+		expect(post?.files?.[1].text).toBe("hello");
+		expect(post?.files?.[2].text).toBe("# 今日");
+	});
+
+	it("ファイルが取れない・大きすぎる・指定があいまいなら投稿しない", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		for (const a of [
+			{ url: "https://example.com/missing.png" },
+			{ url: "https://example.com/big.png" },
+			{ url: "ftp://example.com/a.png" },
+			{ text: "a", base64: "YQ==" },
+			{ filename: "x" },
+		]) {
+			const res = await call("post_message", { channelId: "11111", attachments: [a] });
+			expect(res.isError).toBe(true);
+		}
+		expect(requests.some((r) => r.method === "POST")).toBe(false);
+	});
+
+	it("本文もファイルも無ければ断る", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		const res = await call("post_message", { channelId: "11111" });
+		expect(res.isError).toBe(true);
+		expect(requests.some((r) => r.method === "POST")).toBe(false);
+	});
+
 	it("2000文字を超えると入力の時点で断る", () => {
 		const { server, tools } = fakeServer();
 		registerDiscordTools(server, props, config);
 		expect(() => tools.get("post_message")?.schema.parse({ channelId: "11111", content: "a".repeat(2001) })).toThrow();
+	});
+});
+
+describe("find_mentions", () => {
+	it("メンバーとロールを探し、メンションの書き方を返す", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		const res = await call("find_mentions", { channelId: "11111", query: "筋トレ" });
+		expect(JSON.parse(res.content[0].text)).toEqual({
+			users: [{ name: "ぼぶ", username: "bob", id: "50001", mention: "<@50001>" }],
+			roles: [{ name: "筋トレ部", id: "70001", mention: "<@&70001>" }],
+		});
+		expect(requests.some((r) => r.path === "/guilds/90000/members/search?query=%E7%AD%8B%E3%83%88%E3%83%AC&limit=20")).toBe(true);
+	});
+
+	it("メンバーを探すのを断られても、ロールは返し、直し方を伝える", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		const res = await call("find_mentions", { channelId: "11111", query: "forbidden" });
+		const out = JSON.parse(res.content[0].text);
+		expect(out.users).toEqual([]);
+		expect(out.usersNote).toContain("Server Members Intent");
+	});
+
+	it("許可していないチャンネルのサーバーは探さない", async () => {
+		const { server, call } = fakeServer();
+		registerDiscordTools(server, props, config);
+		const res = await call("find_mentions", { channelId: "22222", query: "a" });
+		expect(res.isError).toBe(true);
+		expect(requests.some((r) => r.path.startsWith("/guilds/"))).toBe(false);
 	});
 });

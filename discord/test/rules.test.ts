@@ -41,8 +41,16 @@ describe("summarizeMessages", () => {
 			{ ...base, id: "100", content: "1", author: { id: "b", username: "bot", bot: true } },
 		];
 		expect(summarizeMessages(msgs)).toEqual([
-			{ id: "100", at: "t", author: "bot", bot: true, content: "1" },
-			{ id: "200", at: "t", author: "alice", content: "2", replyTo: "100", attachments: ["a.png"] },
+			{ id: "100", at: "t", author: "bot", authorId: "b", bot: true, content: "1" },
+			{
+				id: "200",
+				at: "t",
+				author: "alice",
+				authorId: "u",
+				content: "2",
+				replyTo: "100",
+				attachments: [{ filename: "a.png", url: "x" }],
+			},
 		]);
 	});
 });

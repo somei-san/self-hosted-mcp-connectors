@@ -55,10 +55,14 @@ export function summarizeMessages(messages: Message[]) {
 			id: m.id,
 			at: m.timestamp,
 			author: m.author.global_name || m.author.username,
+			authorId: m.author.id,
 			...(m.author.bot ? { bot: true } : {}),
 			content: m.content,
 			...(m.message_reference?.message_id ? { replyTo: m.message_reference.message_id } : {}),
-			...(m.attachments?.length ? { attachments: m.attachments.map((x) => x.filename) } : {}),
+			...(m.mentions?.length
+				? { mentions: m.mentions.map((u) => ({ name: u.global_name || u.username, id: u.id })) }
+				: {}),
+			...(m.attachments?.length ? { attachments: m.attachments.map((x) => ({ filename: x.filename, url: x.url })) } : {}),
 			...(m.embeds?.length
 				? { embeds: m.embeds.map((e) => [e.title, e.description].filter(Boolean).join(" — ")) }
 				: {}),
