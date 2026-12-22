@@ -25,6 +25,7 @@ import {
 	TEXT_CHANNEL_TYPES,
 } from "./discord-api";
 import type { SvgRenderer } from "./svg";
+import { createUpload, deleteUpload, type Kv, MAX_UPLOAD_BYTES, takeUpload, UPLOAD_TTL_SECONDS } from "./uploads";
 import { isChannelAllowed, isEmpty, MAX_CONTENT, parseAllowlist, summarizeMessages, validateContent } from "./rules";
 
 /** ツールが使う設定（Env のうち必要なものだけ） */
@@ -38,6 +39,10 @@ export type ToolConfig = {
 	 * "require"：確認フォームで「投稿する」が選ばれたときだけ投稿する。確認フォームを出せないクライアントからは投稿しない
 	 */
 	POST_CONFIRMATION?: string;
+	/** アップロードしたファイルの置き場（create_upload_url）。無ければアップロードは使えない */
+	OAUTH_KV?: Kv;
+	/** MCP の URL（https://<ホスト>/mcp）。アップロード URL のホストに使う */
+	MCP_RESOURCE?: string;
 };
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
@@ -65,7 +70,7 @@ const snowflake = z.string().regex(/^\d{5,25}$/, "Discord の id（数字）");
 /** ツールが使う外の機能（テストで差し替える） */
 export type ToolDeps = { renderSvg?: SvgRenderer };
 
-export function registerDiscordTools(server: McpServer, _props: Props, config: ToolConfig, deps: ToolDeps = {}) {
+export function registerDiscordTools(server: McpServer, props: Props, config: ToolConfig, deps: ToolDeps = {}) {
 	const bot = config.DISCORD_BOT_TOKEN;
 	const requireConfirmation = config.POST_CONFIRMATION?.trim() === "require";
 	const allow = parseAllowlist(config);
@@ -182,6 +187,33 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 			}),
 	);
 
+	server.registerTool(
+		"create_upload_url",
+		{
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+			description:
+				"Create a one-time upload URL for attaching a file that is too big to pass inline (e.g. a PNG chart made in a code sandbox). " +
+				`Send the file there from the sandbox: curl -sS --fail-with-body -X PUT -H 'Content-Type: image/png' --data-binary @chart.png '<url>'. ` +
+				`Then call post_message with attachments: [{ uploadId }]. The URL accepts one file (up to ${MAX_UPLOAD_BYTES / 1024 / 1024}MB), ` +
+				`expires in ${UPLOAD_TTL_SECONDS / 60} minutes, and the file is deleted after posting. Call once per file. The file is never made public.`,
+			inputSchema: z.object({
+				filename: z.string().max(100).optional().describe("File name to show in Discord, e.g. chart.png"),
+			}),
+		},
+		async ({ filename }) =>
+			run(async () => {
+				const kv = config.OAUTH_KV;
+				const base = config.MCP_RESOURCE?.replace(/\/mcp\/?$/, "");
+				if (!kv || !base) throw new Error("アップロードの置き場が設定されていません。");
+				const up = await createUpload(kv, props.user.id, base, filename);
+				return json({
+					...up,
+					howTo: `curl -sS --fail-with-body -X PUT -H 'Content-Type: <MIME type>' --data-binary @<file> '${up.url}'`,
+					then: "post_message の attachments に { uploadId } を入れる",
+				});
+			}),
+	);
+
 	const attachmentSchema = z.object({
 		filename: z.string().max(100).optional().describe("File name with extension, e.g. photo.png. Taken from the URL if omitted"),
 		url: z.string().url().optional().describe("Public http(s) URL the connector downloads the file from"),
@@ -194,6 +226,10 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 				"SVG markup to attach as a PNG image (converted inside the connector, nothing is sent to other services). " +
 					"Use this to post charts or diagrams as images. Japanese text is drawn with Noto Sans JP. Give the <svg> a width/height or viewBox",
 			),
+		uploadId: z
+			.string()
+			.optional()
+			.describe("A file sent beforehand to the URL from create_upload_url (for files too big to pass inline, e.g. a PNG made in a sandbox)"),
 		width: z.number().int().min(16).max(4096).optional().describe("PNG width in px for svg (default: twice the SVG width)"),
 		contentType: z.string().max(100).optional().describe("MIME type, e.g. image/png. Guessed if omitted"),
 		description: z.string().max(1024).optional().describe("Alt text"),
@@ -206,7 +242,8 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 			description:
 				`Post a message to an allowed Discord channel. It is posted by the connector's bot, not by the user. Max ${MAX_CONTENT} characters. ` +
 				"Mentions are notified: write @everyone, @here, <@userId> or <@&roleId> in content (use find_mentions to get ids). " +
-				`Attach up to ${MAX_ATTACHMENTS} files (images etc.); give each one exactly one of url, base64, text or svg. ` +
+				`Attach up to ${MAX_ATTACHMENTS} files (images etc.); give each one exactly one of url, base64, text, svg or uploadId. ` +
+				"For a file you have on disk (e.g. a PNG made in a code sandbox), use create_upload_url first and pass its uploadId. " +
 				"To post a chart or diagram as an image, draw it as SVG and pass it in svg (it is converted to PNG). " +
 				"Only call this when the user asked to post. Pass replyToMessageId to reply to a message (the author is notified).",
 			inputSchema: z.object({
@@ -221,7 +258,13 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 				const ch = await loadAllowedChannel(channelId);
 				const hasFiles = !!attachments?.length;
 				if (!hasFiles) validateContent(content ?? "");
-				const files = hasFiles ? await resolveAttachments(attachments as AttachmentInput[], fetch, deps.renderSvg) : [];
+				const kv = config.OAUTH_KV;
+				const files = hasFiles
+					? await resolveAttachments(attachments as AttachmentInput[], {
+							renderSvg: deps.renderSvg,
+							takeUpload: kv ? (id) => takeUpload(kv, props.user.id, id) : undefined,
+						})
+					: [];
 				if (requireConfirmation) {
 					const fileList = files.length ? `\n\n添付：${files.map((f) => f.filename).join("、")}` : "";
 					const confirm = confirmWithUser(
@@ -240,6 +283,9 @@ export function registerDiscordTools(server: McpServer, _props: Props, config: T
 					}
 				}
 				const msg = await createMessage(bot, channelId, { content, replyToMessageId, attachments: files });
+				if (kv) {
+					for (const a of attachments ?? []) if (a.uploadId) await deleteUpload(kv, a.uploadId);
+				}
 				const attached = msg.attachments?.length ? `、ファイル ${msg.attachments.length} 個` : "";
 				return text(`#${ch.name} に投稿しました（message id: ${msg.id}${attached}）。`);
 			}),

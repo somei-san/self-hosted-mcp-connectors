@@ -5,6 +5,7 @@
  *   - base64：中身を base64 で（data: URL の形でもよい）
  *   - text：テキストのファイル（.md・.csv・.svg など）
  *   - svg：SVG を Worker の中で PNG の画像にして付ける（グラフや図を画像で貼るため。svg.ts）
+ *   - uploadId：使い切りのアップロード URL へ先に送ってもらったファイル（uploads.ts）
  */
 import type { NewAttachment } from "./discord-api";
 import type { SvgRenderer } from "./svg";
@@ -23,6 +24,7 @@ export type AttachmentInput = {
 	base64?: string;
 	text?: string;
 	svg?: string;
+	uploadId?: string;
 	/** svg のときの画像の幅（px） */
 	width?: number;
 	contentType?: string;
@@ -118,18 +120,21 @@ async function fetchUrl(
 }
 
 /** 入力からファイルを作る。どれか1つ（url・base64・text）だけを指定する */
-export async function resolveAttachments(
-	inputs: AttachmentInput[],
-	fetchFn: typeof fetch = fetch,
-	renderSvg?: SvgRenderer,
-): Promise<NewAttachment[]> {
+export type ResolveDeps = {
+	fetchFn?: typeof fetch;
+	renderSvg?: SvgRenderer;
+	takeUpload?: (id: string) => Promise<{ data: Uint8Array; contentType?: string; filename?: string }>;
+};
+
+export async function resolveAttachments(inputs: AttachmentInput[], deps: ResolveDeps = {}): Promise<NewAttachment[]> {
+	const fetchFn = deps.fetchFn ?? fetch;
 	if (inputs.length > MAX_ATTACHMENTS) throw new Error(`ファイルは1回に ${MAX_ATTACHMENTS} 個までです。`);
 	const out: NewAttachment[] = [];
 	let total = 0;
 	for (const [i, input] of inputs.entries()) {
-		const sources = [input.url, input.base64, input.text, input.svg].filter((v) => v !== undefined);
+		const sources = [input.url, input.base64, input.text, input.svg, input.uploadId].filter((v) => v !== undefined);
 		if (sources.length !== 1) {
-			throw new Error(`ファイル ${i + 1} つ目：url・base64・text・svg のどれか1つだけを指定してください。`);
+			throw new Error(`ファイル ${i + 1} つ目：url・base64・text・svg・uploadId のどれか1つだけを指定してください。`);
 		}
 		let data: Uint8Array;
 		let contentType = input.contentType;
@@ -143,9 +148,15 @@ export async function resolveAttachments(
 			const got = decodeBase64(input.base64);
 			data = got.data;
 			contentType ??= got.contentType;
+		} else if (input.uploadId !== undefined) {
+			if (!deps.takeUpload) throw new Error("アップロードしたファイルを使う機能が使えません。");
+			const got = await deps.takeUpload(input.uploadId);
+			data = got.data;
+			contentType ??= got.contentType;
+			filename ??= got.filename;
 		} else if (input.svg !== undefined) {
-			if (!renderSvg) throw new Error("SVG を画像にする機能が使えません。");
-			data = await renderSvg(input.svg, { width: input.width });
+			if (!deps.renderSvg) throw new Error("SVG を画像にする機能が使えません。");
+			data = await deps.renderSvg(input.svg, { width: input.width });
 			contentType = "image/png";
 			filename = (filename ?? "image").replace(/\.svg$/i, "").replace(/\.png$/i, "") + ".png";
 		} else {
