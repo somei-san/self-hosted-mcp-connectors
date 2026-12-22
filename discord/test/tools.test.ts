@@ -2,6 +2,8 @@ import type { Props } from "@mcp-connectors/auth";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerDiscordTools, type ToolConfig } from "../src/tools";
+import { handleUpload } from "../src/uploads";
+import { fakeKv } from "./fake-kv";
 
 type Handler = (args: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
@@ -233,6 +235,39 @@ describe("post_message", () => {
 			["chart.png", "image/png"],
 			["image.png", "image/png"],
 		]);
+	});
+
+	it("create_upload_url で送ったファイルを添付し、投稿したら消す", async () => {
+		const { server, call } = fakeServer();
+		const { kv, store } = fakeKv();
+		registerDiscordTools(server, props, { ...config, OAUTH_KV: kv, MCP_RESOURCE: "https://d.example.dev/mcp" });
+		const up = JSON.parse((await call("create_upload_url", { filename: "chart.png" })).content[0].text);
+		expect(up.url).toBe(`https://d.example.dev/upload/${up.uploadId}`);
+		expect(up.howTo).toContain(up.url);
+		await handleUpload(
+			new Request(up.url, { method: "PUT", body: new Uint8Array([7, 7]), headers: { "Content-Type": "image/png" } }),
+			kv,
+			up.uploadId,
+		);
+		const res = await call("post_message", { channelId: "11111", attachments: [{ uploadId: up.uploadId }] });
+		expect(res.isError).toBeUndefined();
+		const post = requests.find((r) => r.method === "POST");
+		expect(post?.files?.map((f) => [f.name, f.type])).toEqual([["chart.png", "image/png"]]);
+		expect(store.size).toBe(0);
+	});
+
+	it("ほかの人のアップロードは使えない", async () => {
+		const { server, call } = fakeServer();
+		const { kv } = fakeKv();
+		const cfg = { ...config, OAUTH_KV: kv, MCP_RESOURCE: "https://d.example.dev/mcp" };
+		registerDiscordTools(server, props, cfg);
+		const up = JSON.parse((await call("create_upload_url", {})).content[0].text);
+		await handleUpload(new Request(up.url, { method: "PUT", body: "x" }), kv, up.uploadId);
+		const other = fakeServer();
+		registerDiscordTools(other.server, { ...props, user: { id: "2", name: "x", login: "x" } }, cfg);
+		const res = await other.call("post_message", { channelId: "11111", attachments: [{ uploadId: up.uploadId }] });
+		expect(res.isError).toBe(true);
+		expect(requests.some((r) => r.method === "POST")).toBe(false);
 	});
 
 	it("ファイルが取れない・大きすぎる・指定があいまいなら投稿しない", async () => {
