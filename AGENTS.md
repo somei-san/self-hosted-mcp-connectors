@@ -80,7 +80,7 @@ Terraform の設定では OneNote が必須（`onenote` 変数）。Google Tasks
 | ツール | 確認 | 入れ方（macOS） |
 | --- | --- | --- |
 | Git | `git --version` | `xcode-select --install` |
-| Node.js 20 以上 | `node -v` | `brew install node` |
+| Node.js 22.19 以上 | `node -v` | `brew install node` |
 | Terraform 1.6 以上 | `terraform -version` | `brew tap hashicorp/tap` のあと `brew install hashicorp/tap/terraform`（Homebrew 本体の `terraform` は更新されない） |
 | Azure CLI（OneNote を使うとき） | `az version` | `brew install azure-cli` |
 | direnv（任意） | `direnv version` | `brew install direnv` |
