@@ -1,0 +1,43 @@
+version: 2
+
+# 依存の版を、半年に 1 度まとめて上げる PR を作らせる。
+# major を minor / patch と同じ PR に入れない。major だけが壊れたときに、無害な更新まで止まるため。
+# CI は実環境へのデプロイと claude.ai からの接続を通らないので、自動マージはしない。
+updates:
+  # npm workspaces なので、直下の package-lock.json から全コネクタの依存を見る
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: semiannually
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-major:
+        patterns: ["*"]
+        update-types: [major]
+
+  # プロバイダーの版は infra/versions.tf と .terraform.lock.hcl にある
+  - package-ecosystem: terraform
+    directory: /infra
+    schedule:
+      interval: semiannually
+    groups:
+      terraform-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      terraform-major:
+        patterns: ["*"]
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: semiannually
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      actions-major:
+        patterns: ["*"]
+        update-types: [major]
