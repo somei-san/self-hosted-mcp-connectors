@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createSvgRenderer, fontWeightsFor } from "../src/svg";
 
-const wasm = readFileSync(fileURLToPath(new URL("../../node_modules/@resvg/resvg-wasm/index_bg.wasm", import.meta.url)));
+const wasm = readFileSync(fileURLToPath(new URL("../../node_modules/@resvg/resvg-wasm/index_bg.wasm", import.meta.url).href));
 
 /** フォントの代役（Google Fonts には取りに行かない）。中身はフォントではないので文字は描かれない */
 function fakeFonts() {

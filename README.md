@@ -20,7 +20,7 @@ claude.ai（スマホ含む）から自分のサービスを読み書きする�
 | Cloudflare アカウント | Worker と KV を置く | 個人で使う分は無料プランの範囲 |
 | 使うサービスのアカウント | Microsoft（OneNote）、Google、Discord | 無料。OneNote には Azure のディレクトリ（無料）も要る |
 | claude.ai アカウント | コネクタを追加する側 | カスタムコネクタが使えるプラン |
-| 手元の PC | Git、Node.js 20 以上、Terraform 1.6 以上、（OneNote なら）Azure CLI | — |
+| 手元の PC | Git、Node.js 22.19 以上、Terraform 1.6 以上、（OneNote なら）Azure CLI | — |
 
 導入はおよそ1時間です（初めての場合）。
 
